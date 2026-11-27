@@ -18,9 +18,12 @@ data class MonofasicoChecklistItem(
     val itemId: String,
     val label: String,
     val status: ChecklistStatus? = null,
-    val photoPath: String? = null,
+    val photoPaths: List<String> = emptyList(),
     val observation: String = ""
-)
+) {
+    /** Primera evidencia para mantener compatibilidad con los flujos anteriores. */
+    val photoPath: String? get() = photoPaths.firstOrNull()
+}
 
 data class MonofasicoState(
     val inspectionId: String = newId(),

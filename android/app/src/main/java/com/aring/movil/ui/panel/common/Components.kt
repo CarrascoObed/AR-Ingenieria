@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
@@ -417,6 +419,8 @@ private fun CampoTextoConSugerencias(
     keyboardOptions: KeyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
 ) {
     var expanded by remember(sugerencias) { mutableStateOf(sugerencias.isNotEmpty() && value.isBlank()) }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     Column(modifier.fillMaxWidth()) {
         if (expanded && sugerencias.isNotEmpty()) {
             Card(
@@ -446,6 +450,8 @@ private fun CampoTextoConSugerencias(
                             onClick = {
                                 onValueChange(sugerencia)
                                 expanded = false
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -464,7 +470,11 @@ private fun CampoTextoConSugerencias(
             }
         } else if (sugerencias.isNotEmpty()) {
             TextButton(
-                onClick = { expanded = true },
+                onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    expanded = true
+                },
                 modifier = Modifier.align(Alignment.End),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
             ) {
@@ -481,7 +491,9 @@ private fun CampoTextoConSugerencias(
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { focus ->
-                    if (focus.isFocused && sugerencias.isNotEmpty() && value.isBlank()) expanded = true
+                    // El foco se reserva para edición manual; el despliegue de sugerencias
+                    // se controla desde el botón para no abrir el teclado accidentalmente.
+                    if (focus.isFocused) expanded = false
                 },
             label = { label?.let { Text(it) } },
             placeholder = { Text(placeholder) },
@@ -491,7 +503,13 @@ private fun CampoTextoConSugerencias(
             shape = RoundedCornerShape(12.dp),
             trailingIcon = if (sugerencias.isNotEmpty()) {
                 {
-                    IconButton(onClick = { expanded = !expanded }) {
+                    IconButton(onClick = {
+                        if (!expanded) {
+                            keyboardController?.hide()
+                            focusManager.clearFocus()
+                        }
+                        expanded = !expanded
+                    }) {
                         Icon(
                             Icons.Rounded.ArrowDropDown,
                             contentDescription = if (expanded) "Ocultar sugerencias" else "Ver sugerencias",
@@ -840,6 +858,11 @@ fun ChecklistCard(
     onPhotoEdited: (String) -> Unit,
     onPhotoDeleted: () -> Unit = {},
     sugerenciasObservacion: List<String> = emptyList(),
+    photoPaths: List<String> = photoPath?.let { listOf(it) }.orEmpty(),
+    onViewPhotoAt: (Int) -> Unit = { onViewPhoto() },
+    onRetakePhotoAt: (Int) -> Unit = { onRetakePhoto() },
+    onPhotoEditedAt: (Int, String) -> Unit = { _, path -> onPhotoEdited(path) },
+    onPhotoDeletedAt: (Int) -> Unit = { onPhotoDeleted() },
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -880,7 +903,7 @@ fun ChecklistCard(
                 }
             }
             if (status == ChecklistStatus.CR) {
-                if (photoPath == null) {
+                if (photoPaths.isEmpty()) {
                     Spacer(Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = Amarillo, modifier = Modifier.size(18.dp))
@@ -894,7 +917,37 @@ fun ChecklistCard(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                PhotoSection(photoPath, onTakePhoto, onViewPhoto, onRetakePhoto, onPhotoEdited, onPhotoDeleted)
+                if (photoPaths.isEmpty()) {
+                    PhotoSection(null, onTakePhoto, onViewPhoto, onRetakePhoto, onPhotoEdited, onPhotoDeleted)
+                } else {
+                    photoPaths.forEachIndexed { index, path ->
+                        Text(
+                            "Evidencia ${index + 1}",
+                            color = TextoGris,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        PhotoSection(
+                            photoPath = path,
+                            onTakePhoto = onTakePhoto,
+                            onViewPhoto = { onViewPhotoAt(index) },
+                            onRetakePhoto = { onRetakePhotoAt(index) },
+                            onPhotoEdited = { onPhotoEditedAt(index, it) },
+                            onPhotoDeleted = { onPhotoDeletedAt(index) }
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    OutlinedButton(
+                        onClick = onTakePhoto,
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = Violeta)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Agregar otra evidencia", color = Violeta, fontWeight = FontWeight.SemiBold)
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 Text("Observación de este punto", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = TextoOscuro)
                 Spacer(Modifier.height(6.dp))

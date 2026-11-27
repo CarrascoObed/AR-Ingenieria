@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.List
 import androidx.compose.runtime.Composable
@@ -153,12 +154,28 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
     var pantalla by rememberSaveable(stateSaver = PantallaTecSaver) {
         mutableStateOf<PantallaTec>(PantallaTec.Lista)
     }
+    val tareaIdEnFlujo = when (val actual = pantalla) {
+        is PantallaTec.Detalle -> actual.tarea.id
+        is PantallaTec.AdministrarAyudantes -> actual.tarea.id
+        is PantallaTec.Ingresar -> actual.tarea.id
+        is PantallaTec.SeleccionTablero -> actual.tarea.id
+        is PantallaTec.FlujoTablero -> actual.tarea.id
+        is PantallaTec.Confirmacion -> actual.tarea.id
+        is PantallaTec.Lista -> null
+    }
+    val tableroScrollState = rememberScrollState()
     var confirmarFinalizar by rememberSaveable { mutableStateOf(false) }
     var tareaFinalizarId by rememberSaveable { mutableIntStateOf(0) }
     var segundosRestantes by rememberSaveable { mutableIntStateOf(60) }
     var errorFinalizar by remember { mutableStateOf("") }
     val progresoCierre = remember { mutableStateMapOf<Int, String>() }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(tareaIdEnFlujo) {
+        // El desplazamiento se conserva al volver desde el flujo del tablero,
+        // pero una tarea distinta comienza desde arriba.
+        tableroScrollState.scrollTo(0)
+    }
 
     fun refrescarTecnico() {
         scope.launch { runCatching { Repositorio.cargarTecnico(tecnico.id) } }
@@ -370,6 +387,7 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                         TableroSeleccion(
                             tarea = tarea,
                             borradores = TableroDraftStore.listar(tarea.id),
+                            scrollState = tableroScrollState,
                             puedeFinalizar = !tarea.esInvitado(tecnico.id),
                             onSeleccionarTipo = { tipo ->
                                 val cantidad = maxOf(tarea.tablerosRealizados, TableroDraftStore.listar(tarea.id).size)

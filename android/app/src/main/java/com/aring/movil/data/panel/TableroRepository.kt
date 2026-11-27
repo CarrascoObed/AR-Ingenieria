@@ -14,7 +14,12 @@ object TableroRepository {
         root.put("tamanioTablero", st.registration.tamanioTablero)
         root.put("mediciones", medicionesTrifasicas(st.measurements))
         root.put("checklist", checklistTrifasico(st.checklist))
-        root.put("imagenes", imagenes(st.previousPhotos, st.reaprietePhoto, st.aseoPhoto))
+        root.put("imagenes", imagenes(
+            st.previousPhotos,
+            st.reaprietePhoto,
+            st.aseoPhoto,
+            st.checklist.map { it.itemId to it.photoPaths }
+        ))
         root.put("observaciones", observacionesFinales(st.observations, st.checklist.map { Triple(it.label, it.status, it.observation) }))
         return root
     }
@@ -25,7 +30,12 @@ object TableroRepository {
         root.put("fechaRealizacion", Instant.now().toString())
         root.put("mediciones", medicionesMonofasicas(st.measurements))
         root.put("checklist", checklistMonofasico(st.checklist))
-        root.put("imagenes", imagenes(st.previousPhotos, st.reaprietePhoto, st.aseoPhoto))
+        root.put("imagenes", imagenes(
+            st.previousPhotos,
+            st.reaprietePhoto,
+            st.aseoPhoto,
+            st.checklist.map { it.itemId to it.photoPaths }
+        ))
         root.put("observaciones", observacionesFinales(st.observations, st.checklist.map { Triple(it.label, it.status, it.observation) }))
         return root
     }
@@ -105,7 +115,8 @@ object TableroRepository {
     private fun imagenes(
         previas: List<PhotoSlot>,
         reapriete: String?,
-        aseo: String?
+        aseo: String?,
+        checklist: List<Pair<String, List<String>>> = emptyList()
     ): JSONArray {
         val arr = JSONArray()
         previas.forEach { slot ->
@@ -127,6 +138,16 @@ object TableroRepository {
                 .put("categoria", "ASEO")
                 .put("indice", 1)
                 .put("base64", base64))
+        }
+        checklist.forEach { (itemId, paths) ->
+            paths.drop(1).forEachIndexed { indice, path ->
+                ApiService.fotoBase64(path)?.let { base64 ->
+                    arr.put(JSONObject()
+                        .put("categoria", "CHECKLIST:$itemId")
+                        .put("indice", indice + 2)
+                        .put("base64", base64))
+                }
+            }
         }
         return arr
     }

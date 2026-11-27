@@ -100,9 +100,36 @@ class TrifasicoViewModel(private val tareaId: Int, private val inspectionId: Str
         cambiar { st ->
             st.copy(
                 checklist = st.checklist.map {
-                    if (it.itemId == itemId) it.copy(photoPath = path) else it
+                    if (it.itemId == itemId) {
+                        it.copy(photoPaths = if (path == null) emptyList() else listOf(path))
+                    } else it
                 }
             )
+        }
+
+    fun addChecklistPhoto(itemId: String, path: String) =
+        cambiar { st ->
+            st.copy(checklist = st.checklist.map {
+                if (it.itemId == itemId) it.copy(photoPaths = it.photoPaths + path) else it
+            })
+        }
+
+    fun replaceChecklistPhoto(itemId: String, index: Int, path: String) =
+        cambiar { st ->
+            st.copy(checklist = st.checklist.map { item ->
+                if (item.itemId == itemId && index in item.photoPaths.indices) {
+                    item.copy(photoPaths = item.photoPaths.toMutableList().also { it[index] = path })
+                } else item
+            })
+        }
+
+    fun removeChecklistPhoto(itemId: String, index: Int) =
+        cambiar { st ->
+            st.copy(checklist = st.checklist.map { item ->
+                if (item.itemId == itemId) {
+                    item.copy(photoPaths = item.photoPaths.filterIndexed { photoIndex, _ -> photoIndex != index })
+                } else item
+            })
         }
 
     fun setChecklistObservation(itemId: String, value: String) =

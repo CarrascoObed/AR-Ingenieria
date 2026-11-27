@@ -13,6 +13,7 @@ import com.aring.movil.camera.PhotoBus
 import com.aring.movil.data.panel.esValorNumerico
 import com.aring.movil.data.panel.requiereValorNumerico
 import com.aring.movil.data.panel.ChecklistCommentSuggestions
+import com.aring.movil.data.panel.MonofasicoChecklistSuggestions
 import com.aring.movil.ui.panel.common.ChecklistCard
 import com.aring.movil.ui.panel.common.ChecklistObservationsSection
 import com.aring.movil.ui.panel.common.CollectPhotoResult
@@ -285,10 +286,18 @@ fun MonofasicoChecklistScreen(
     val state by vm.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
     var viewPhotoPath by remember { mutableStateOf<String?>(null) }
+    var fotoChecklistEnEdicion by remember { mutableStateOf<Pair<String, Int>?>(null) }
 
     CollectPhotoResult { res ->
         if (res.request.category == PhotoBus.CATEGORY_CHECKLIST) {
-            res.request.referenceId?.let { vm.setChecklistPhoto(it, res.filePath) }
+            res.request.referenceId?.let { itemId ->
+                val indice = fotoChecklistEnEdicion
+                    ?.takeIf { it.first == itemId }
+                    ?.second
+                if (indice == null) vm.addChecklistPhoto(itemId, res.filePath)
+                else vm.replaceChecklistPhoto(itemId, indice, res.filePath)
+                fotoChecklistEnEdicion = null
+            }
         }
     }
 
@@ -308,18 +317,28 @@ fun MonofasicoChecklistScreen(
                     observation = item.observation,
                     onObservationChange = { vm.setChecklistObservation(item.itemId, it) },
                     photoPath = item.photoPath,
+                    photoPaths = item.photoPaths,
                     onTakePhoto = {
+                        fotoChecklistEnEdicion = null
                         openCamera(4, PhotoBus.CATEGORY_CHECKLIST, item.itemId, -1, item.label)
                     },
                     onViewPhoto = { item.photoPath?.let { viewPhotoPath = it } },
+                    onViewPhotoAt = { index -> item.photoPaths.getOrNull(index)?.let { viewPhotoPath = it } },
                     onRetakePhoto = {
+                        fotoChecklistEnEdicion = if (item.photoPaths.isNotEmpty()) item.itemId to 0 else null
+                        openCamera(4, PhotoBus.CATEGORY_CHECKLIST, item.itemId, -1, item.label)
+                    },
+                    onRetakePhotoAt = { index ->
+                        fotoChecklistEnEdicion = item.itemId to index
                         openCamera(4, PhotoBus.CATEGORY_CHECKLIST, item.itemId, -1, item.label)
                     },
                     onPhotoEdited = { nuevaRuta ->
                         vm.setChecklistPhoto(item.itemId, nuevaRuta)
                     },
                     onPhotoDeleted = { vm.setChecklistPhoto(item.itemId, null) },
-                    sugerenciasObservacion = ChecklistCommentSuggestions.paraItem(item.itemId)
+                    onPhotoEditedAt = { index, nuevaRuta -> vm.replaceChecklistPhoto(item.itemId, index, nuevaRuta) },
+                    onPhotoDeletedAt = { index -> vm.removeChecklistPhoto(item.itemId, index) },
+                    sugerenciasObservacion = MonofasicoChecklistSuggestions.paraItem(item.itemId)
                 )
                 Spacing12()
             }

@@ -4,6 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.ScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,10 +33,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -112,6 +118,7 @@ private fun TarjetaTipoTablero(
 fun TableroSeleccion(
     tarea: Tarea,
     borradores: List<TableroDraftStore.Borrador> = emptyList(),
+    scrollState: ScrollState = rememberScrollState(),
     puedeFinalizar: Boolean = true,
     onSeleccionarTipo: (String) -> Unit,
     onEditar: (TableroDraftStore.Borrador) -> Unit = {},
@@ -123,12 +130,24 @@ fun TableroSeleccion(
     var tableroAEliminarId by rememberSaveable(tarea.id) { mutableStateOf<String?>(null) }
     var idsEliminados by rememberSaveable(tarea.id) { mutableStateOf("|") }
     val completados = borradores.filter { it.terminado && "|${it.id}|" !in idsEliminados }
+    val ultimoCompletado = completados.maxWithOrNull(
+        compareBy<TableroDraftStore.Borrador>({ it.fechaFinalizacion }, { it.id })
+    )
+    val ultimoTableroRequester = remember { BringIntoViewRequester() }
+
+    LaunchedEffect(tarea.id, ultimoCompletado?.id, ultimoCompletado?.fechaFinalizacion) {
+        if (ultimoCompletado != null) {
+            // Espera a que el listado se mida antes de llevar el último tablero a pantalla.
+            withFrameNanos { }
+            ultimoTableroRequester.bringIntoView()
+        }
+    }
 
     Column(
         Modifier
             .fillMaxSize()
             .background(FondoGris)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 20.dp)
     ) {
         Text(
@@ -162,7 +181,11 @@ fun TableroSeleccion(
             Text("Tableros realizados", fontWeight = FontWeight.Bold, color = TextoOscuro, fontSize = 16.sp)
             Spacer(Modifier.height(8.dp))
             completados.forEachIndexed { index, b ->
-                Tarjeta {
+                Tarjeta(
+                    modifier = if (b.id == ultimoCompletado?.id) {
+                        Modifier.bringIntoViewRequester(ultimoTableroRequester)
+                    } else Modifier
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
                         verticalAlignment = Alignment.CenterVertically

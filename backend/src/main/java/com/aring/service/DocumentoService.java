@@ -110,7 +110,9 @@ public class DocumentoService {
     // "tri_temp" a la medición cuya evidencia es la fotografía termográfica.
     private static final Set<String> VARIABLES_TERMOGRAFIA = Set.of(
             "mono_termografia", "tri_termografia", "tri_temp");
-    private static final Set<String> ITEMS_TERMOGRAFIA = Set.of("mono_c9", "tri_c21");
+    private static final Set<String> ITEMS_TERMOGRAFIA = Set.of("mono_c16", "tri_c27");
+    private static final Set<String> CATEGORIAS_EVIDENCIA_TERMOGRAFICA_CHECKLIST =
+            Set.of("CHECKLIST:TRI_C27", "CHECKLIST:MONO_C16");
     private static final long ANCHO_PORTADA_EMU = cmToEmu(15.59);
     private static final long ALTO_PORTADA_EMU = cmToEmu(12.44);
 
@@ -1253,7 +1255,8 @@ public class DocumentoService {
         agregarImagenesCategoria(fotos, imagenes, "POSTERIOR");
         for (ImagenTablero imagen : imagenes) {
             String categoria = texto(imagen.getCategoria()).toUpperCase(Locale.ROOT);
-            if (!List.of("PREVIA", "REAPRIETE", "ASEO", "POSTERIOR").contains(categoria)) {
+            if (!List.of("PREVIA", "REAPRIETE", "ASEO", "POSTERIOR").contains(categoria)
+                    && !CATEGORIAS_EVIDENCIA_TERMOGRAFICA_CHECKLIST.contains(categoria)) {
                 agregarImagen(fotos, imagen);
             }
         }
@@ -1314,6 +1317,11 @@ public class DocumentoService {
             if (esChecklistTermografico(item)) {
                 byte[] bytes = decodificar(item.getFotoBase64());
                 if (bytes != null) fotos.add(new FotoInforme(bytes, null));
+            }
+        }
+        for (ImagenTablero imagen : informe.getImagenes()) {
+            if (CATEGORIAS_EVIDENCIA_TERMOGRAFICA_CHECKLIST.contains(texto(imagen.getCategoria()).toUpperCase(Locale.ROOT))) {
+                agregarImagen(fotos, imagen);
             }
         }
         return fotos;
