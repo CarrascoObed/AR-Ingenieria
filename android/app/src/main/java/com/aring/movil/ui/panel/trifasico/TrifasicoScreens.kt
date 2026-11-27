@@ -10,7 +10,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.KeyboardType
 import com.aring.movil.camera.OpenCamera
 import com.aring.movil.camera.PhotoBus
+import com.aring.movil.data.panel.esValorNumerico
+import com.aring.movil.data.panel.requiereValorNumerico
 import com.aring.movil.data.panel.ChecklistCommentSuggestions
+import com.aring.movil.data.panel.TrifasicoChecklistSuggestions
 import com.aring.movil.ui.panel.common.ChecklistCard
 import com.aring.movil.ui.panel.common.ChecklistObservationsSection
 import com.aring.movil.ui.panel.common.CollectPhotoResult
@@ -101,12 +104,12 @@ fun TrifasicoEvidenciasPreviasScreen(
         topBarTitle = "Evidencias previas",
         content = {
             SectionTitle("Evidencias previas")
-            SectionSubtitle("Capture las 2 evidencias fotográficas del estado actual del tablero.")
+            SectionSubtitle("Capture una foto del estado inicial del tablero. Puede agregar todas las evidencias adicionales que necesite.")
             Spacing16()
             state.previousPhotos.forEach { slot ->
                 PhotoSlotCard(
                     title = "Evidencia previa ${slot.index}",
-                    subtitle = "Obligatoria",
+                    subtitle = if (slot.index == 1) "Foto base obligatoria" else "Foto adicional",
                     path = slot.path,
                     onTakePhoto = {
                         openCamera(2, PhotoBus.CATEGORY_PREVIOUS, null, slot.index, "Evidencia previa ${slot.index}")
@@ -122,6 +125,11 @@ fun TrifasicoEvidenciasPreviasScreen(
                 )
                 Spacing12()
             }
+            PrimaryButton("Agregar foto") {
+                val nextIndex = (state.previousPhotos.maxOfOrNull { it.index } ?: 0) + 1
+                openCamera(2, PhotoBus.CATEGORY_PREVIOUS, null, nextIndex, "Evidencia previa $nextIndex")
+            }
+            Spacing12()
             ErrorBanner(error)
         },
         footer = {
@@ -171,17 +179,30 @@ fun TrifasicoVariablesScreen(
                     onValueChange = { vm.setMeasurementValue(measurement.variableId, it) },
                     photoPath = measurement.photoPath,
                     onTakePhoto = {
-                        openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, measurement.variableId, -1, measurement.label)
+                        val incompleta = state.measurements.takeWhile { it.variableId != measurement.variableId }
+                            .firstOrNull { requiereValorNumerico(it.unit) && !esValorNumerico(it.value) }
+                        if (incompleta == null) {
+                            error = null
+                            openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, measurement.variableId, -1, measurement.label)
+                        } else {
+                            error = "Ingrese un valor numérico para ${incompleta.label} antes de tomar la siguiente foto."
+                        }
                     },
                     onViewPhoto = { measurement.photoPath?.let { viewPhotoPath = it } },
                     onRetakePhoto = {
-                        openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, measurement.variableId, -1, measurement.label)
+                        val incompleta = state.measurements.takeWhile { it.variableId != measurement.variableId }
+                            .firstOrNull { requiereValorNumerico(it.unit) && !esValorNumerico(it.value) }
+                        if (incompleta == null) {
+                            error = null
+                            openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, measurement.variableId, -1, measurement.label)
+                        } else {
+                            error = "Ingrese un valor numérico para ${incompleta.label} antes de tomar la siguiente foto."
+                        }
                     },
                     onPhotoEdited = { nuevaRuta ->
                         vm.setMeasurementPhoto(measurement.variableId, nuevaRuta)
                     },
                     onPhotoDeleted = { vm.setMeasurementPhoto(measurement.variableId, null) },
-                    showValueInput = false
                 )
                 Spacing12()
             }
@@ -191,11 +212,27 @@ fun TrifasicoVariablesScreen(
                 subtitle = "Obligatoria",
                 path = state.reaprietePhoto,
                 onTakePhoto = {
-                    openCamera(3, PhotoBus.CATEGORY_REAPRIETE, null, -1, "Reapriete")
+                    val incompleta = state.measurements.firstOrNull {
+                        requiereValorNumerico(it.unit) && !esValorNumerico(it.value)
+                    }
+                    if (incompleta == null) {
+                        error = null
+                        openCamera(3, PhotoBus.CATEGORY_REAPRIETE, null, -1, "Reapriete")
+                    } else {
+                        error = "Ingrese un valor numérico para ${incompleta.label} antes de continuar."
+                    }
                 },
                 onViewPhoto = { state.reaprietePhoto?.let { viewPhotoPath = it } },
                 onRetakePhoto = {
-                    openCamera(3, PhotoBus.CATEGORY_REAPRIETE, null, -1, "Reapriete")
+                    val incompleta = state.measurements.firstOrNull {
+                        requiereValorNumerico(it.unit) && !esValorNumerico(it.value)
+                    }
+                    if (incompleta == null) {
+                        error = null
+                        openCamera(3, PhotoBus.CATEGORY_REAPRIETE, null, -1, "Reapriete")
+                    } else {
+                        error = "Ingrese un valor numérico para ${incompleta.label} antes de continuar."
+                    }
                 },
                 onPhotoEdited = { vm.setReaprietePhoto(it) },
                 onPhotoDeleted = { vm.setReaprietePhoto(null) }
@@ -206,11 +243,27 @@ fun TrifasicoVariablesScreen(
                 subtitle = "Obligatoria",
                 path = state.aseoPhoto,
                 onTakePhoto = {
-                    openCamera(3, PhotoBus.CATEGORY_ASEO, null, -1, "Aseo")
+                    val incompleta = state.measurements.firstOrNull {
+                        requiereValorNumerico(it.unit) && !esValorNumerico(it.value)
+                    }
+                    if (incompleta == null) {
+                        error = null
+                        openCamera(3, PhotoBus.CATEGORY_ASEO, null, -1, "Aseo")
+                    } else {
+                        error = "Ingrese un valor numérico para ${incompleta.label} antes de continuar."
+                    }
                 },
                 onViewPhoto = { state.aseoPhoto?.let { viewPhotoPath = it } },
                 onRetakePhoto = {
-                    openCamera(3, PhotoBus.CATEGORY_ASEO, null, -1, "Aseo")
+                    val incompleta = state.measurements.firstOrNull {
+                        requiereValorNumerico(it.unit) && !esValorNumerico(it.value)
+                    }
+                    if (incompleta == null) {
+                        error = null
+                        openCamera(3, PhotoBus.CATEGORY_ASEO, null, -1, "Aseo")
+                    } else {
+                        error = "Ingrese un valor numérico para ${incompleta.label} antes de continuar."
+                    }
                 },
                 onPhotoEdited = { vm.setAseoPhoto(it) },
                 onPhotoDeleted = { vm.setAseoPhoto(null) }
@@ -239,10 +292,18 @@ fun TrifasicoChecklistScreen(
     val state by vm.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
     var viewPhotoPath by remember { mutableStateOf<String?>(null) }
+    var fotoChecklistEnEdicion by remember { mutableStateOf<Pair<String, Int>?>(null) }
 
     CollectPhotoResult { res ->
         if (res.request.category == PhotoBus.CATEGORY_CHECKLIST) {
-            res.request.referenceId?.let { vm.setChecklistPhoto(it, res.filePath) }
+            res.request.referenceId?.let { itemId ->
+                val indice = fotoChecklistEnEdicion
+                    ?.takeIf { it.first == itemId }
+                    ?.second
+                if (indice == null) vm.addChecklistPhoto(itemId, res.filePath)
+                else vm.replaceChecklistPhoto(itemId, indice, res.filePath)
+                fotoChecklistEnEdicion = null
+            }
         }
     }
 
@@ -262,18 +323,28 @@ fun TrifasicoChecklistScreen(
                     observation = item.observation,
                     onObservationChange = { vm.setChecklistObservation(item.itemId, it) },
                     photoPath = item.photoPath,
+                    photoPaths = item.photoPaths,
                     onTakePhoto = {
+                        fotoChecklistEnEdicion = null
                         openCamera(4, PhotoBus.CATEGORY_CHECKLIST, item.itemId, -1, item.label)
                     },
                     onViewPhoto = { item.photoPath?.let { viewPhotoPath = it } },
+                    onViewPhotoAt = { index -> item.photoPaths.getOrNull(index)?.let { viewPhotoPath = it } },
                     onRetakePhoto = {
+                        fotoChecklistEnEdicion = if (item.photoPaths.isNotEmpty()) item.itemId to 0 else null
+                        openCamera(4, PhotoBus.CATEGORY_CHECKLIST, item.itemId, -1, item.label)
+                    },
+                    onRetakePhotoAt = { index ->
+                        fotoChecklistEnEdicion = item.itemId to index
                         openCamera(4, PhotoBus.CATEGORY_CHECKLIST, item.itemId, -1, item.label)
                     },
                     onPhotoEdited = { nuevaRuta ->
                         vm.setChecklistPhoto(item.itemId, nuevaRuta)
                     },
                     onPhotoDeleted = { vm.setChecklistPhoto(item.itemId, null) },
-                    sugerenciasObservacion = ChecklistCommentSuggestions.paraItem(item.itemId)
+                    onPhotoEditedAt = { index, nuevaRuta -> vm.replaceChecklistPhoto(item.itemId, index, nuevaRuta) },
+                    onPhotoDeletedAt = { index -> vm.removeChecklistPhoto(item.itemId, index) },
+                    sugerenciasObservacion = TrifasicoChecklistSuggestions.paraItem(item.itemId)
                 )
                 Spacing12()
             }
@@ -282,63 +353,6 @@ fun TrifasicoChecklistScreen(
         footer = {
             PrimaryButton("Siguiente") {
                 val result = vm.validate(4)
-                if (result.valid) onNext() else error = result.message
-            }
-        }
-    )
-
-    viewPhotoPath?.let { PhotoViewerDialog(path = it, onDismiss = { viewPhotoPath = null }) }
-}
-
-@Composable
-fun TrifasicoEvidenciasPosterioresScreen(
-    vm: TrifasicoViewModel,
-    onNext: () -> Unit,
-    onBack: () -> Unit,
-    openCamera: OpenCamera
-) {
-    val state by vm.state.collectAsState()
-    var error by remember { mutableStateOf<String?>(null) }
-    var viewPhotoPath by remember { mutableStateOf<String?>(null) }
-
-    CollectPhotoResult { res ->
-        if (res.request.category == PhotoBus.CATEGORY_POST) {
-            vm.setPostPhoto(res.request.slotIndex, res.filePath)
-        }
-    }
-
-    PhaseScreen(
-        step = 5,
-        onBack = onBack,
-        topBarTitle = "Evidencias posteriores",
-        content = {
-            SectionTitle("Evidencias posteriores")
-            SectionSubtitle("Capture las 2 evidencias fotográficas al finalizar el mantenimiento.")
-            Spacing16()
-            state.postPhotos.forEach { slot ->
-                PhotoSlotCard(
-                    title = "Evidencia posterior ${slot.index}",
-                    subtitle = "Obligatoria",
-                    path = slot.path,
-                    onTakePhoto = {
-                        openCamera(5, PhotoBus.CATEGORY_POST, null, slot.index, "Evidencia posterior ${slot.index}")
-                    },
-                    onViewPhoto = { slot.path?.let { viewPhotoPath = it } },
-                    onRetakePhoto = {
-                        openCamera(5, PhotoBus.CATEGORY_POST, null, slot.index, "Evidencia posterior ${slot.index}")
-                    },
-                    onPhotoEdited = { nuevaRuta ->
-                        vm.setPostPhoto(slot.index, nuevaRuta)
-                    },
-                    onPhotoDeleted = { vm.setPostPhoto(slot.index, null) }
-                )
-                Spacing12()
-            }
-            ErrorBanner(error)
-        },
-        footer = {
-            PrimaryButton("Siguiente") {
-                val result = vm.validate(5)
                 if (result.valid) onNext() else error = result.message
             }
         }
@@ -360,7 +374,7 @@ fun TrifasicoObservacionesScreen(
     }
 
     PhaseScreen(
-        step = 6,
+        step = 5,
         onBack = onBack,
         topBarTitle = "Observaciones",
         content = {

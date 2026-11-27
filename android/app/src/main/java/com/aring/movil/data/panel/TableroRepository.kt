@@ -3,16 +3,23 @@ package com.aring.movil.data.panel
 import com.aring.movil.data.ApiService
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Instant
 
 object TableroRepository {
 
     fun buildTrifasico(tareaId: Int, tecnicoId: Int, st: TrifasicoState): JSONObject {
         val root = base(tareaId, tecnicoId, TYPE_TRIFASICO, st.registration.descripcion, st.registration.ubicacion, st.registration.nivel)
         root.put("clientOperationId", st.inspectionId)
+        root.put("fechaRealizacion", Instant.now().toString())
         root.put("tamanioTablero", st.registration.tamanioTablero)
         root.put("mediciones", medicionesTrifasicas(st.measurements))
         root.put("checklist", checklistTrifasico(st.checklist))
-        root.put("imagenes", imagenes(st.previousPhotos, st.postPhotos, st.reaprietePhoto, st.aseoPhoto))
+        root.put("imagenes", imagenes(
+            st.previousPhotos,
+            st.reaprietePhoto,
+            st.aseoPhoto,
+            st.checklist.map { it.itemId to it.photoPaths }
+        ))
         root.put("observaciones", observacionesFinales(st.observations, st.checklist.map { Triple(it.label, it.status, it.observation) }))
         return root
     }
@@ -20,9 +27,15 @@ object TableroRepository {
     fun buildMonofasico(tareaId: Int, tecnicoId: Int, st: MonofasicoState): JSONObject {
         val root = base(tareaId, tecnicoId, TYPE_MONOFASICO, st.registration.descripcion, st.registration.ubicacion, st.registration.nivel)
         root.put("clientOperationId", st.inspectionId)
+        root.put("fechaRealizacion", Instant.now().toString())
         root.put("mediciones", medicionesMonofasicas(st.measurements))
         root.put("checklist", checklistMonofasico(st.checklist))
-        root.put("imagenes", imagenes(st.previousPhotos, st.postPhotos, st.reaprietePhoto, st.aseoPhoto))
+        root.put("imagenes", imagenes(
+            st.previousPhotos,
+            st.reaprietePhoto,
+            st.aseoPhoto,
+            st.checklist.map { it.itemId to it.photoPaths }
+        ))
         root.put("observaciones", observacionesFinales(st.observations, st.checklist.map { Triple(it.label, it.status, it.observation) }))
         return root
     }
@@ -101,23 +114,15 @@ object TableroRepository {
 
     private fun imagenes(
         previas: List<PhotoSlot>,
-        posteriores: List<PhotoSlot>,
         reapriete: String?,
-        aseo: String?
+        aseo: String?,
+        checklist: List<Pair<String, List<String>>> = emptyList()
     ): JSONArray {
         val arr = JSONArray()
         previas.forEach { slot ->
             ApiService.fotoBase64(slot.path)?.let { base64 ->
                 arr.put(JSONObject()
                     .put("categoria", "PREVIA")
-                    .put("indice", slot.index)
-                    .put("base64", base64))
-            }
-        }
-        posteriores.forEach { slot ->
-            ApiService.fotoBase64(slot.path)?.let { base64 ->
-                arr.put(JSONObject()
-                    .put("categoria", "POSTERIOR")
                     .put("indice", slot.index)
                     .put("base64", base64))
             }
@@ -133,6 +138,16 @@ object TableroRepository {
                 .put("categoria", "ASEO")
                 .put("indice", 1)
                 .put("base64", base64))
+        }
+        checklist.forEach { (itemId, paths) ->
+            paths.drop(1).forEachIndexed { indice, path ->
+                ApiService.fotoBase64(path)?.let { base64 ->
+                    arr.put(JSONObject()
+                        .put("categoria", "CHECKLIST:$itemId")
+                        .put("indice", indice + 2)
+                        .put("base64", base64))
+                }
+            }
         }
         return arr
     }

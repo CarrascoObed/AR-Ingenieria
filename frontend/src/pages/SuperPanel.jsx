@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import {
   ClipboardList,
   Download,
-  FileSpreadsheet,
   FileText,
   KeyRound,
   Loader2,
@@ -24,6 +23,21 @@ const PANTALLAS = [
   { nombre: 'TAREAS', etiqueta: 'Tareas' },
   { nombre: 'DOCUMENTOS', etiqueta: 'Documentos' },
 ];
+
+function IndicadorDescarga({ progreso }) {
+  if (!progreso) return null;
+  const porcentaje = progreso.porcentaje;
+  return (
+    <div className="progreso-descarga" role="status" aria-live="polite">
+      <progress max="100" value={porcentaje ?? undefined} />
+      <span>
+        {porcentaje == null
+          ? (progreso.iniciado ? 'Descargando archivo…' : 'Preparando archivo…')
+          : `Descargando: ${porcentaje}% · queda ${100 - porcentaje}%`}
+      </span>
+    </div>
+  );
+}
 
 function Interruptor({ activo, disabled, onChange }) {
   return (
@@ -50,6 +64,7 @@ function SeccionInformes() {
   const [cargandoTareas, setCargandoTareas] = useState(false);
   const [error, setError] = useState('');
   const [descargando, setDescargando] = useState('');
+  const [progresoDescarga, setProgresoDescarga] = useState(null);
 
   useEffect(() => {
     const consulta = busquedaEdificio.trim();
@@ -104,10 +119,17 @@ function SeccionInformes() {
     if (!tareaSeleccionada) return;
     setError('');
     setDescargando(ruta);
+    setProgresoDescarga({ ruta, porcentaje: null });
     try {
       const res = await api.get(ruta, {
         params: { idTarea: tareaSeleccionada.codigo },
         responseType: 'blob',
+        onDownloadProgress: (evento) => {
+          setProgresoDescarga({ ruta, porcentaje: null, iniciado: true });
+          if (evento.total) {
+            setProgresoDescarga({ ruta, porcentaje: Math.min(100, Math.round((evento.loaded / evento.total) * 100)) });
+          }
+        },
       });
       const blobUrl = URL.createObjectURL(new Blob([res.data]));
       const link = document.createElement('a');
@@ -132,6 +154,7 @@ function SeccionInformes() {
       setError(await mensajeErrorBlob(err));
     } finally {
       setDescargando('');
+      setProgresoDescarga(null);
     }
   };
 
@@ -147,8 +170,8 @@ function SeccionInformes() {
         <FileText size={18} style={{ verticalAlign: -3 }} color="var(--violeta)" /> Informes
       </h3>
       <p className="descripcion">
-        Busca el edificio, selecciona el mantenimiento finalizado y descarga su rendición en Excel o
-        el informe en Word.
+        Busca el edificio, selecciona el mantenimiento finalizado y descarga su informe Word y
+        rendición Excel juntos en un archivo ZIP.
       </p>
 
       {error && <div className="error-banner">{error}</div>}
@@ -229,7 +252,7 @@ function SeccionInformes() {
             <p className="descripcion">Cargando mantenimientos…</p>
           ) : tareasEdificio.length ? (
             <>
-              <p className="descripcion">Selecciona un mantenimiento para descargar sus archivos.</p>
+              <p className="descripcion">Selecciona un mantenimiento para descargar juntos sus dos documentos.</p>
               <div className="lista-mantenimientos" role="radiogroup" aria-label="Mantenimientos del edificio">
                 {tareasEdificio.map((tarea) => (
                   <label
@@ -260,22 +283,15 @@ function SeccionInformes() {
 
       <div className="fila-descarga">
         <button
-          className="btn btn-secundario"
-          onClick={() => descargar('/documentos/finalizadas.xlsx', nombreAlternativo('.xlsx'))}
-          disabled={!tareaSeleccionada || descargando === '/documentos/finalizadas.xlsx'}
-        >
-          <FileSpreadsheet size={18} />
-          {descargando === '/documentos/finalizadas.xlsx' ? 'Descargando…' : 'Descargar Rendición de servicios'}
-        </button>
-        <button
-          className="btn btn-secundario"
-          onClick={() => descargar('/documentos/finalizadas.docx', nombreAlternativo('.docx'))}
-          disabled={!tareaSeleccionada || descargando === '/documentos/finalizadas.docx'}
+          className="btn btn-primario"
+          onClick={() => descargar('/documentos/finalizada.zip', nombreAlternativo('.zip'))}
+          disabled={!tareaSeleccionada || descargando === '/documentos/finalizada.zip'}
         >
           <Download size={18} />
-          {descargando === '/documentos/finalizadas.docx' ? 'Descargando…' : 'Descargar Informe'}
+          {descargando === '/documentos/finalizada.zip' ? 'Preparando documentos…' : 'Descargar ambos (ZIP)'}
         </button>
       </div>
+      {progresoDescarga && <IndicadorDescarga progreso={progresoDescarga} />}
     </section>
   );
 }
@@ -291,6 +307,7 @@ function SeccionTareas() {
   const [anioDescarga, setAnioDescarga] = useState(String(new Date().getFullYear()));
   const [mesDescarga, setMesDescarga] = useState('');
   const [descargandoDocumentos, setDescargandoDocumentos] = useState(false);
+  const [progresoDocumentos, setProgresoDocumentos] = useState(null);
 
   const fechaPeriodo = (tarea) => tarea.fechaFin || tarea.fechaInicio || tarea.fechaCreacion;
   const anioDeFecha = (fecha) => Number(new Intl.DateTimeFormat('en', {
@@ -331,12 +348,19 @@ function SeccionTareas() {
     setError('');
     setOk('');
     setDescargandoDocumentos(true);
+    setProgresoDocumentos({ porcentaje: null });
     try {
       const params = { anio: Number(anioDescarga) };
       if (mesDescarga) params.mes = Number(mesDescarga);
       const res = await api.get('/super/documentos-finalizadas.zip', {
         params,
         responseType: 'blob',
+        onDownloadProgress: (evento) => {
+          setProgresoDocumentos({ porcentaje: null, iniciado: true });
+          if (evento.total) {
+            setProgresoDocumentos({ porcentaje: Math.min(100, Math.round((evento.loaded / evento.total) * 100)) });
+          }
+        },
       });
       const blobUrl = URL.createObjectURL(new Blob([res.data]));
       const link = document.createElement('a');
@@ -351,6 +375,7 @@ function SeccionTareas() {
       setError(await mensajeErrorBlob(e));
     } finally {
       setDescargandoDocumentos(false);
+      setProgresoDocumentos(null);
     }
   };
 
@@ -445,6 +470,7 @@ function SeccionTareas() {
             {descargandoDocumentos ? 'Preparando documentos…' : 'Descargar documentos (ZIP)'}
           </button>
         </div>
+        {progresoDocumentos && <IndicadorDescarga progreso={progresoDocumentos} />}
       </div>
 
       <div className="fila-descarga">

@@ -16,14 +16,21 @@ object MonofasicoConfig {
     )
 
     val checklist: List<ChecklistDef> = listOf(
-        ChecklistDef("mono_c1", "Estado de anclaje / panelería / estructura"),
-        ChecklistDef("mono_c2", "Rotulado"),
-        ChecklistDef("mono_c3", "Barras de distribución"),
-        ChecklistDef("mono_c4", "Barras de tierra"),
-        ChecklistDef("mono_c5", "Orden de conexionado"),
-        ChecklistDef("mono_c6", "Conductores (estructura), temperatura"),
-        ChecklistDef("mono_c7", "Acrílicos protectores"),
-        ChecklistDef("mono_c8", "Terminales y conexionado"),
-        ChecklistDef("mono_c9", "Termografía")
+        ChecklistDef("mono_c1", "Chasis del tablero"),
+        ChecklistDef("mono_c2", "Estado de pomeles"),
+        ChecklistDef("mono_c3", "Aterrizado de tapas y contratapas"),
+        ChecklistDef("mono_c4", "Automático"),
+        ChecklistDef("mono_c5", "Diferencial"),
+        ChecklistDef("mono_c6", "Barra de distribución"),
+        ChecklistDef("mono_c7", "Barra de tierra"),
+        ChecklistDef("mono_c8", "Barra de servicio"),
+        ChecklistDef("mono_c9", "Orden del conexionado"),
+        ChecklistDef("mono_c10", "Conductores (estructura y temperatura)"),
+        ChecklistDef("mono_c11", "Terminales y conexiones"),
+        ChecklistDef("mono_c12", "Borneras"),
+        ChecklistDef("mono_c13", "Bandejas eléctricas"),
+        ChecklistDef("mono_c14", "Acrílicos protectores"),
+        ChecklistDef("mono_c15", "Rotulado"),
+        ChecklistDef("mono_c16", "Termografía")
     )
 }

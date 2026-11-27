@@ -9,11 +9,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,10 +27,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.widget.Toast
 import com.aring.movil.data.Tarea
 import com.aring.movil.data.Repositorio
 import com.aring.movil.ui.components.BannerError
@@ -41,11 +49,16 @@ import com.aring.movil.ui.theme.Violeta
 fun DetalleTareaTecnico(
     tarea: Tarea,
     tecnicoId: Int,
+    cierrePendiente: Boolean = false,
+    progresoCierre: String = "",
+    errorCierre: String? = null,
+    onCorregirCierre: () -> Unit = {},
     onAdministrarAyudantes: () -> Unit,
     onIngresar: (Tarea) -> Unit,
 ) {
     var error by remember { mutableStateOf("") }
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
 
     Column(
         Modifier
@@ -80,7 +93,26 @@ fun DetalleTareaTecnico(
             Spacer(Modifier.height(12.dp))
             Text("Dirección", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextoGris)
             Spacer(Modifier.height(2.dp))
-            Text(tarea.direccion, color = TextoOscuro, fontSize = 15.sp)
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(
+                    tarea.direccion,
+                    modifier = Modifier.weight(1f),
+                    color = TextoOscuro,
+                    fontSize = 15.sp
+                )
+                IconButton(
+                    onClick = {
+                        clipboardManager.setText(AnnotatedString(tarea.direccion))
+                        Toast.makeText(context, "Dirección copiada", Toast.LENGTH_SHORT).show()
+                    }
+                ) {
+                    Icon(
+                        Icons.Outlined.ContentCopy,
+                        contentDescription = "Copiar dirección",
+                        tint = Violeta
+                    )
+                }
+            }
             Spacer(Modifier.height(12.dp))
             HorizontalSeparador()
             Spacer(Modifier.height(12.dp))
@@ -135,7 +167,7 @@ fun DetalleTareaTecnico(
 
         Spacer(Modifier.height(12.dp))
 
-        if (tarea.sincronizacionPendiente) {
+        if (tarea.sincronizacionPendiente && !cierrePendiente) {
             Text(
                 "La sincronización está pendiente · esta tarea termina de sincronizarse cuando vuelva Internet.",
                 color = TextoGris,
@@ -144,7 +176,27 @@ fun DetalleTareaTecnico(
             Spacer(Modifier.height(12.dp))
         }
 
-        if (tarea.estado == "Finalizada" && !tarea.sincronizacionPendiente) {
+        if (!errorCierre.isNullOrBlank()) {
+            BannerError("El servidor rechazó algunos informes:\n$errorCierre")
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "La tarea sigue abierta. Corrige los tableros indicados para volver a preparar y enviar el paquete.",
+                color = TextoGris,
+                fontSize = 13.sp
+            )
+            Spacer(Modifier.height(12.dp))
+            BtnPrimario("Corregir tableros", Modifier.fillMaxWidth(), onClick = onCorregirCierre)
+        } else if (cierrePendiente) {
+            Text(
+                "El cierre está bloqueado para edición. La tarea se marcará finalizada cuando el servidor confirme la recepción completa.",
+                color = TextoGris,
+                fontSize = 13.sp
+            )
+            if (progresoCierre.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Text(progresoCierre, color = TextoGris, fontSize = 13.sp)
+            }
+        } else if (tarea.estado == "Finalizada" && !tarea.sincronizacionPendiente) {
             Text(
                 "Tarea finalizada. El informe completo está disponible en el panel web del administrador.",
                 color = TextoGris,
