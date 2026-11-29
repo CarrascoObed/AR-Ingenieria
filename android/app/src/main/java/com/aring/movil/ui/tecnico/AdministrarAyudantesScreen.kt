@@ -116,7 +116,7 @@ fun AdministrarAyudantesScreen(
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            "Puedes agregar o quitar hasta cinco ayudantes mientras la tarea siga en proceso.",
+            "Puedes agregar o quitar hasta cinco ayudantes mientras la tarea esté abierta. Se registran para aparecer en el informe; no habilita la edición de la tarea por otros técnicos.",
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
             color = TextoGris,
@@ -173,8 +173,8 @@ fun AdministrarAyudantesScreen(
         Spacer(Modifier.height(14.dp))
         Tarjeta {
             Text(
-                "Los cambios se guardarán en el servidor y los ayudantes agregados recibirán una notificación. " +
-                    "Requiere conexión a internet. Al cerrar la tarea ya no se podrán modificar.",
+                "Los cambios se guardarán en el servidor y los ayudantes quedarán registrados para el informe. " +
+                    "La ejecución corresponde solo al técnico de cabecera. Requiere conexión a internet y no se puede modificar una tarea finalizada.",
                 color = TextoGris,
                 fontSize = 13.sp
             )

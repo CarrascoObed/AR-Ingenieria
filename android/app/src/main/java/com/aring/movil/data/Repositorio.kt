@@ -125,6 +125,7 @@ object Repositorio {
     suspend fun actualizarAyudantes(id: Int, ayudantesIds: List<Int>): Tarea {
         val tarea = tareaDesdeJson(ApiService.actualizarAyudantes(id, ayudantesIds))
         reemplazarTarea(tarea)
+        Prefs.leerTecnico()?.id?.let { tecnicoId -> OfflineTaskCache.save(tecnicoId, tareas.toList()) }
         return tarea
     }
 

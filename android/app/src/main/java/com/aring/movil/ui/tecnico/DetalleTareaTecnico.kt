@@ -37,6 +37,7 @@ import com.aring.movil.data.Tarea
 import com.aring.movil.data.Repositorio
 import com.aring.movil.ui.components.BannerError
 import com.aring.movil.ui.components.BtnPrimario
+import com.aring.movil.ui.components.BtnSecundario
 import com.aring.movil.ui.components.HorizontalSeparador
 import com.aring.movil.ui.components.Tarjeta
 import com.aring.movil.ui.theme.TextoGris
@@ -50,6 +51,7 @@ fun DetalleTareaTecnico(
     cierrePendiente: Boolean = false,
     progresoCierre: String = "",
     errorCierre: String? = null,
+    onAdministrarAyudantes: () -> Unit = {},
     onCorregirCierre: () -> Unit = {},
     onIngresar: (Tarea) -> Unit,
 ) {
@@ -133,6 +135,14 @@ fun DetalleTareaTecnico(
                     color = TextoOscuro,
                     fontSize = 14.sp
                 )
+                if (tarea.esCabecera(tecnicoId)) {
+                    Spacer(Modifier.height(10.dp))
+                    BtnSecundario(
+                        texto = "Administrar ayudantes",
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onAdministrarAyudantes
+                    )
+                }
             }
         }
 

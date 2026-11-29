@@ -52,6 +52,7 @@ import com.aring.movil.ui.panel.TableroConfirmacion
 import com.aring.movil.ui.panel.TableroFlujo
 import com.aring.movil.ui.panel.TableroSeleccion
 import com.aring.movil.ui.screens.LoginScreen
+import com.aring.movil.ui.tecnico.AdministrarAyudantesScreen
 import com.aring.movil.ui.tecnico.DetalleTareaTecnico
 import com.aring.movil.ui.tecnico.IngresarTareaScreen
 import com.aring.movil.ui.tecnico.TareasTecnicoScreen
@@ -110,6 +111,7 @@ fun App() {
 private sealed interface PantallaTec {
     data object Lista : PantallaTec
     data class Detalle(val tarea: Tarea) : PantallaTec
+    data class AdministrarAyudantes(val tarea: Tarea) : PantallaTec
     data class Ingresar(val tarea: Tarea) : PantallaTec
     data class SeleccionTablero(val tarea: Tarea) : PantallaTec
     data class FlujoTablero(val tarea: Tarea, val tipo: String, val inspectionId: String) : PantallaTec
@@ -121,6 +123,7 @@ private val PantallaTecSaver = listSaver<PantallaTec, String>(
         when (pantalla) {
             is PantallaTec.Lista -> listOf("Lista")
             is PantallaTec.Detalle -> listOf("Detalle", pantalla.tarea.id.toString())
+            is PantallaTec.AdministrarAyudantes -> listOf("AdministrarAyudantes", pantalla.tarea.id.toString())
             is PantallaTec.Ingresar -> listOf("Ingresar", pantalla.tarea.id.toString())
             is PantallaTec.SeleccionTablero -> listOf("SeleccionTablero", pantalla.tarea.id.toString())
             is PantallaTec.FlujoTablero -> listOf("FlujoTablero", pantalla.tarea.id.toString(), pantalla.tipo, pantalla.inspectionId)
@@ -132,6 +135,7 @@ private val PantallaTecSaver = listSaver<PantallaTec, String>(
             ?.let { id -> Repositorio.tareas.firstOrNull { it.id == id } }
         when (lista[0]) {
             "Detalle" -> tarea?.let { PantallaTec.Detalle(it) }
+            "AdministrarAyudantes" -> tarea?.let { PantallaTec.AdministrarAyudantes(it) }
             "Ingresar" -> tarea?.let { PantallaTec.Ingresar(it) }
             "SeleccionTablero" -> tarea?.let { PantallaTec.SeleccionTablero(it) }
             "FlujoTablero" -> tarea?.let { PantallaTec.FlujoTablero(it, lista.getOrNull(2) ?: "", lista.getOrNull(3) ?: newId()) }
@@ -150,6 +154,7 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
     }
     val tareaIdEnFlujo = when (val actual = pantalla) {
         is PantallaTec.Detalle -> actual.tarea.id
+        is PantallaTec.AdministrarAyudantes -> actual.tarea.id
         is PantallaTec.Ingresar -> actual.tarea.id
         is PantallaTec.SeleccionTablero -> actual.tarea.id
         is PantallaTec.FlujoTablero -> actual.tarea.id
@@ -297,7 +302,10 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
 
     fun volver() {
         errorFinalizar = ""
-        pantalla = PantallaTec.Lista
+        pantalla = when (val actual = pantalla) {
+            is PantallaTec.AdministrarAyudantes -> PantallaTec.Detalle(tareaActual(actual.tarea))
+            else -> PantallaTec.Lista
+        }
     }
 
     Column(
@@ -343,6 +351,9 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                         cierrePendiente = OfflineSync.pendiente(tarea.id),
                         errorCierre = OfflineSync.errorCierre(tarea.id),
                         progresoCierre = progresoCierre[tarea.id].orEmpty(),
+                        onAdministrarAyudantes = {
+                            pantalla = PantallaTec.AdministrarAyudantes(tarea)
+                        },
                         onCorregirCierre = {
                             if (OfflineSync.liberarCierreParaCorreccion(tarea.id)) {
                                 val editable = tarea.copy(estado = "En proceso", sincronizacionPendiente = false)
@@ -359,6 +370,17 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                             } else {
                                 PantallaTec.Ingresar(tarea)
                             }
+                        }
+                    )
+                }
+                is PantallaTec.AdministrarAyudantes -> {
+                    val tarea = tareaActual(p.tarea)
+                    AdministrarAyudantesScreen(
+                        tecnico = tecnico,
+                        tarea = tarea,
+                        onGuardado = { actualizada ->
+                            OfflineTaskCache.save(tecnico.id, Repositorio.tareas.toList())
+                            pantalla = PantallaTec.Detalle(actualizada)
                         }
                     )
                 }
