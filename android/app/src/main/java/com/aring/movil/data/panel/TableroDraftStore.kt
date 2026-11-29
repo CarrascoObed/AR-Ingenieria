@@ -5,6 +5,10 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.Normalizer
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.util.Locale
 
 object TableroDraftStore {
@@ -41,6 +45,28 @@ object TableroDraftStore {
         return "draft_${tecnicoId}_${tareaId}_${tipo}_$inspectionId"
     }
 
+    private fun sessionKey(tareaId: Int, tecnicoId: Int) = "task_session_${tecnicoId}_${tareaId}"
+    private fun sessionStartKey(tareaId: Int, tecnicoId: Int) = "task_session_start_${tecnicoId}_${tareaId}"
+
+    fun activarSesion(tareaId: Int, tecnicoId: Int, codigoTarea: String, fechaInicio: String?) {
+        val codigo = codigoTarea.trim().uppercase(Locale.ROOT)
+        val identidadAnterior = prefs.getString(sessionKey(tareaId, tecnicoId), null)
+        val inicioAnterior = prefs.getLong(sessionStartKey(tareaId, tecnicoId), 0L)
+        val fechaMillis = fechaInicio?.let(::fechaAepochMillis)
+            ?: inicioAnterior.takeIf { it > 0L && identidadAnterior?.startsWith("$tareaId|$codigo|") == true }
+            ?: 0L
+        val identidad = "$tareaId|$codigo|${fechaMillis.takeIf { it > 0 } ?: fechaInicio.orEmpty().trim()}"
+        prefs.edit()
+            .putString(sessionKey(tareaId, tecnicoId), identidad)
+            .putLong(sessionStartKey(tareaId, tecnicoId), fechaMillis)
+            .apply()
+    }
+
+    private fun fechaAepochMillis(fecha: String): Long? =
+        runCatching { Instant.parse(fecha).toEpochMilli() }.getOrNull()
+            ?: runCatching { OffsetDateTime.parse(fecha).toInstant().toEpochMilli() }.getOrNull()
+            ?: runCatching { LocalDateTime.parse(fecha).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
+
     data class Borrador(
         val id: String,
         val tipo: String,
@@ -54,16 +80,38 @@ object TableroDraftStore {
         val duplicado: Boolean = false
     )
 
-    fun listar(tareaId: Int, tecnicoIdOverride: Int? = null): List<Borrador> {
+    private fun esTableroGuardado(json: JSONObject): Boolean = json.optBoolean("finished")
+
+    fun listar(
+        tareaId: Int,
+        tecnicoIdOverride: Int? = null,
+        codigoTarea: String? = null,
+        fechaInicio: String? = null
+    ): List<Borrador> {
         limpiarIncompletos(tareaId)
         val tecnicoId = tecnicoIdOverride ?: runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0
+        if (codigoTarea != null) activarSesion(tareaId, tecnicoId, codigoTarea, fechaInicio)
+        val identidadSesion = prefs.getString(sessionKey(tareaId, tecnicoId), null)
+        val inicioSesion = prefs.getLong(sessionStartKey(tareaId, tecnicoId), 0L)
+        if (identidadSesion == null) return emptyList()
         val prefix = "draft_${tecnicoId}_${tareaId}_"
         val guardados = prefs.all.entries.mapNotNull { (k, raw) ->
             if (!k.startsWith(prefix) || raw !is String) return@mapNotNull null
             runCatching {
                 val p = k.removePrefix(prefix).split('_', limit = 2)
                 val json = JSONObject(raw)
+                val sesionGuardada = json.optString("taskSession")
+                if (sesionGuardada.isNotBlank() && sesionGuardada != identidadSesion) return@mapNotNull null
+                if (sesionGuardada.isBlank()) {
+                    val creada = json.optLong("createdAt")
+                    // Importa datos de versiones anteriores solo si nacieron durante
+                    // esta ejecución. Lo anterior queda archivado en preferencias.
+                    if (inicioSesion <= 0L || creada < inicioSesion - 60_000L) return@mapNotNull null
+                    json.put("taskSession", identidadSesion)
+                    prefs.edit().putString(k, json.toString()).apply()
+                }
                 val tipo = p[0]
+                if (!esTableroGuardado(json)) return@mapNotNull null
                 Borrador(
                     id = p.getOrElse(1) { "legacy" },
                     tipo = tipo,
@@ -78,18 +126,22 @@ object TableroDraftStore {
                 )
             }.getOrNull()
         }
-        // Los registros previos a la fecha de finalización reciben un orden estable de migración.
-        val antiguos = guardados.filter { it.terminado && it.fechaFinalizacion <= 0 }
-            .sortedWith(compareBy<Borrador>({ it.tipo }, { it.id }))
-            .mapIndexed { index, borrador -> "${borrador.tipo}|${borrador.id}" to index + 1L }.toMap()
-        val ordenados = guardados.map { borrador -> borrador.copy(
-            fechaFinalizacion = borrador.fechaFinalizacion.takeIf { fecha -> fecha > 0 }
-                ?: antiguos["${borrador.tipo}|${borrador.id}"] ?: Long.MAX_VALUE
-        ) }.sortedWith(compareBy<Borrador>(
-            { if (it.terminado) 0 else 1 },
-            { if (it.terminado) it.fechaFinalizacion else it.fechaCreacion.takeIf { fecha -> fecha > 0 } ?: Long.MAX_VALUE },
+        // La descripción es obligatoria para guardar un tablero. Los registros
+        // antiguos sin nombre son borradores/copias incompletas y no deben aparecer
+        // como tableros realizados ni contaminar el orden o el conteo.
+        val orden = compareBy<Borrador>(
+            { it.fechaCreacion.takeIf { fecha -> fecha > 0 } ?: it.fechaFinalizacion.takeIf { fecha -> fecha > 0 } ?: Long.MAX_VALUE },
             { it.id }
-        ))
+        )
+        val registrosInvalidos = guardados.filter { it.descripcion.isBlank() }
+        if (registrosInvalidos.isNotEmpty()) {
+            val editor = prefs.edit()
+            registrosInvalidos.forEach { registro ->
+                editor.remove(key(tareaId, registro.tipo, registro.id, tecnicoId))
+            }
+            editor.apply()
+        }
+        val ordenados = guardados.filter { it.descripcion.isNotBlank() }.sortedWith(orden)
         val idsDuplicados = ordenados.groupBy(::firmaRegistro).values.flatMap { grupo ->
             grupo.drop(1).map { it.id }
         }.toSet()
@@ -110,12 +162,15 @@ object TableroDraftStore {
         val firma = firmaRegistro(tipo, descripcion, ubicacion, nivel, tamanioTablero)
         val tecnicoId = runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0
         val prefix = "draft_${tecnicoId}_${tareaId}_"
+        val sesionActual = prefs.getString(sessionKey(tareaId, tecnicoId), null)
         val repetidoLocal = prefs.all.entries.any { (key, raw) ->
             if (!key.startsWith(prefix) || raw !is String) return@any false
-            val id = key.removePrefix(prefix).split('_', limit = 2).getOrElse(1) { "legacy" }
-            if (id == inspectionId) return@any false
             runCatching {
                 JSONObject(raw).let { json ->
+                    if (sesionActual == null || json.optString("taskSession") != sesionActual) return@let false
+                    if (!esTableroGuardado(json)) return@let false
+                    val id = key.removePrefix(prefix).split('_', limit = 2).getOrElse(1) { "legacy" }
+                    if (id == inspectionId) return@let false
                     firmaRegistro(
                         key.removePrefix(prefix).substringBefore('_'),
                         json.optString("descripcion"),
@@ -139,6 +194,15 @@ object TableroDraftStore {
         return repetidoLocal || repetidoServidor
     }
 
+    fun hayDescripcionDuplicada(tareaId: Int, tipo: String, inspectionId: String, descripcion: String): Boolean {
+        if (descripcion.isBlank()) return false
+        val nombre = normalizarDescripcion(descripcion)
+        return listar(tareaId).any { tablero ->
+            !(tablero.tipo == tipo && tablero.id == inspectionId) &&
+                normalizarDescripcion(tablero.descripcion) == nombre
+        }
+    }
+
     private fun firmaRegistro(borrador: Borrador): String = firmaRegistro(
         borrador.tipo, borrador.descripcion, borrador.ubicacion, borrador.nivel, borrador.tamanioTablero
     )
@@ -158,48 +222,83 @@ object TableroDraftStore {
             .lowercase(Locale.ROOT)
             .replace("\\s+".toRegex(), " ")
 
+    fun nombresIguales(primero: String, segundo: String): Boolean =
+        primero.isNotBlank() && segundo.isNotBlank() && normalizarDescripcion(primero) == normalizarDescripcion(segundo)
+
     fun limpiar(tareaId: Int, tipo: String, inspectionId: String) { prefs.edit().remove(key(tareaId, tipo, inspectionId)).apply() }
     fun limpiarTarea(tareaId: Int, tecnicoId: Int = runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0) {
         val prefix = "draft_${tecnicoId}_${tareaId}_"
-        prefs.edit().also { editor -> prefs.all.keys.filter { it.startsWith(prefix) }.forEach(editor::remove) }.apply()
+        prefs.edit().also { editor ->
+            prefs.all.keys.filter { it.startsWith(prefix) }.forEach(editor::remove)
+            editor.remove(sessionKey(tareaId, tecnicoId)).remove(sessionStartKey(tareaId, tecnicoId))
+        }.apply()
+    }
+
+    private fun siguienteOrdenCreacion(tareaId: Int, tecnicoId: Int): Long {
+        val prefix = "draft_${tecnicoId}_${tareaId}_"
+        val ultimoOrden = prefs.all.entries.asSequence()
+            .filter { (storageKey, raw) -> storageKey.startsWith(prefix) && raw is String }
+            .mapNotNull { (_, raw) ->
+                runCatching {
+                    JSONObject(raw as String).takeIf(::esTableroGuardado)?.optLong("createdAt")
+                }.getOrNull()
+            }
+            .maxOrNull() ?: 0L
+        return maxOf(System.currentTimeMillis(), ultimoOrden + 1L)
     }
 
     fun guardarTrifasico(tareaId: Int, st: TrifasicoState, inspectionId: String = st.inspectionId) {
-        val storageKey = key(tareaId, TYPE_TRIFASICO, inspectionId)
+        val tecnicoId = runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0
+        val storageKey = key(tareaId, TYPE_TRIFASICO, inspectionId, tecnicoId)
         val anterior = prefs.getString(storageKey, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
         val yaTerminado = anterior?.optBoolean("finished") == true
         val fechaFinalizacion = anterior?.optLong("finishedAt")?.takeIf { yaTerminado && it > 0 }
             ?: if (st.finished && !yaTerminado) System.currentTimeMillis() else null
         val json = jsonTrifasico(st)
             .put("finished", st.finished || yaTerminado)
-            .put("createdAt", anterior?.optLong("createdAt")?.takeIf { it > 0 } ?: System.currentTimeMillis())
+            .put("createdAt", anterior?.optLong("createdAt")?.takeIf { it > 0 } ?: siguienteOrdenCreacion(tareaId, tecnicoId))
             .put("duplicateConfirmed", anterior?.optBoolean("duplicateConfirmed") == true)
+        prefs.getString(sessionKey(tareaId, tecnicoId), null)?.let { json.put("taskSession", it) }
         if (fechaFinalizacion != null) json.put("finishedAt", fechaFinalizacion)
         prefs.edit().putString(storageKey, json.toString()).apply()
     }
 
     fun cargarTrifasico(tareaId: Int, inspectionId: String = "legacy", tecnicoIdOverride: Int? = null): TrifasicoState? {
         val raw = prefs.getString(key(tareaId, TYPE_TRIFASICO, inspectionId, tecnicoIdOverride), null) ?: return null
-        return runCatching { trifasicoDesdeJson(JSONObject(raw)).copy(inspectionId = inspectionId, finished = JSONObject(raw).optBoolean("finished")) }.getOrNull()
+        return runCatching {
+            val json = JSONObject(raw)
+            val tecnicoId = tecnicoIdOverride ?: runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0
+            val sesionActual = prefs.getString(sessionKey(tareaId, tecnicoId), null)
+            if (sesionActual != null && json.optString("taskSession") != sesionActual) return null
+            trifasicoDesdeJson(json).copy(inspectionId = inspectionId, finished = json.optBoolean("finished"))
+        }.getOrNull()
     }
 
     fun guardarMonofasico(tareaId: Int, st: MonofasicoState, inspectionId: String = st.inspectionId) {
-        val storageKey = key(tareaId, TYPE_MONOFASICO, inspectionId)
+        val tecnicoId = runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0
+        val storageKey = key(tareaId, TYPE_MONOFASICO, inspectionId, tecnicoId)
         val anterior = prefs.getString(storageKey, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
         val yaTerminado = anterior?.optBoolean("finished") == true
         val fechaFinalizacion = anterior?.optLong("finishedAt")?.takeIf { yaTerminado && it > 0 }
             ?: if (st.finished && !yaTerminado) System.currentTimeMillis() else null
         val json = jsonMonofasico(st)
             .put("finished", st.finished || yaTerminado)
-            .put("createdAt", anterior?.optLong("createdAt")?.takeIf { it > 0 } ?: System.currentTimeMillis())
+            .put("createdAt", anterior?.optLong("createdAt")?.takeIf { it > 0 } ?: siguienteOrdenCreacion(tareaId, tecnicoId))
             .put("duplicateConfirmed", anterior?.optBoolean("duplicateConfirmed") == true)
+        prefs.getString(sessionKey(tareaId, tecnicoId), null)?.let { json.put("taskSession", it) }
         if (fechaFinalizacion != null) json.put("finishedAt", fechaFinalizacion)
         prefs.edit().putString(storageKey, json.toString()).apply()
     }
 
     fun cargarMonofasico(tareaId: Int, inspectionId: String = "legacy", tecnicoIdOverride: Int? = null): MonofasicoState? {
         val raw = prefs.getString(key(tareaId, TYPE_MONOFASICO, inspectionId, tecnicoIdOverride), null) ?: return null
-        return runCatching { monofasicoDesdeJson(JSONObject(raw)).copy(inspectionId = inspectionId, finished = JSONObject(raw).optBoolean("finished")) }.getOrNull()
+        return runCatching {
+            val json = JSONObject(raw)
+            val tecnicoId = tecnicoIdOverride ?: runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0
+            val sesionActual = prefs.getString(sessionKey(tareaId, tecnicoId), null)
+            if (sesionActual != null && json.optString("taskSession") != sesionActual) return null
+            monofasicoDesdeJson(json).copy(inspectionId = inspectionId, finished = json.optBoolean("finished"))
+        }.getOrNull()
     }
 
     private fun fotosJson(fotos: List<PhotoSlot>): JSONArray = JSONArray().apply {
@@ -221,8 +320,16 @@ object TableroDraftStore {
         }
     }
 
-    private fun medicionesJson(items: List<Triple<String, String, String?>>): JSONArray = JSONArray().apply {
-        items.forEach { (id, v, p) -> put(JSONObject().put("id", id).put("v", v).put("p", p ?: "")) }
+    private data class MeasurementDraft(val id: String, val value: String, val path: String?, val unit: String?)
+
+    private fun medicionesJson(items: List<MeasurementDraft>): JSONArray = JSONArray().apply {
+        items.forEach { item ->
+            put(JSONObject()
+                .put("id", item.id)
+                .put("v", item.value)
+                .put("p", item.path ?: "")
+                .put("u", item.unit ?: ""))
+        }
     }
 
     private data class ChecklistDraft(val id: String, val status: ChecklistStatus?, val photoPaths: List<String>, val observation: String)
@@ -258,7 +365,10 @@ object TableroDraftStore {
         o.put("reaprieteFoto", st.reaprietePhoto.orEmpty())
         o.put("aseoFoto", st.aseoPhoto.orEmpty())
         o.put("previousPhotos", fotosJson(st.previousPhotos))
-        o.put("mediciones", medicionesJson(st.measurements.map { Triple(it.variableId, it.value, it.photoPath) }))
+        o.put("mediciones", medicionesJson(st.measurements.map { MeasurementDraft(it.variableId, it.value, it.photoPath, it.unit) }))
+        o.put("measurementEvidenceMode", st.measurementEvidenceMode.name)
+        o.put("measurementGroupModes", JSONObject(st.measurementGroupModes.mapValues { it.value.name }))
+        o.put("measurementGroupPhotos", JSONObject(st.measurementGroupPhotos))
         o.put("checklistSchemaVersion", 3)
         o.put("checklist", checklistJson(st.checklist.map { ChecklistDraft(it.itemId, it.status, it.photoPaths, it.observation) }))
         return o
@@ -273,18 +383,24 @@ object TableroDraftStore {
         o.put("reaprieteFoto", st.reaprietePhoto.orEmpty())
         o.put("aseoFoto", st.aseoPhoto.orEmpty())
         o.put("previousPhotos", fotosJson(st.previousPhotos))
-        o.put("mediciones", medicionesJson(st.measurements.map { Triple(it.variableId, it.value, it.photoPath) }))
+        o.put("mediciones", medicionesJson(st.measurements.map { MeasurementDraft(it.variableId, it.value, it.photoPath, it.unit) }))
         o.put("checklistSchemaVersion", 3)
         o.put("checklist", checklistJson(st.checklist.map { ChecklistDraft(it.itemId, it.status, it.photoPaths, it.observation) }))
         return o
     }
 
-    private fun medicionesDesdeJson(arr: JSONArray?, base: Map<String, Pair<String, String?>>): Map<String, Pair<String, String?>> {
+    private fun medicionesDesdeJson(arr: JSONArray?, base: Map<String, MeasurementDraft>): Map<String, MeasurementDraft> {
         val mapa = base.toMutableMap()
         arr?.let { a ->
             for (j in 0 until a.length()) {
                 val e = a.getJSONObject(j)
-                mapa[e.getString("id")] = e.optString("v") to e.optString("p").ifEmpty { null }
+                val id = e.getString("id")
+                mapa[id] = MeasurementDraft(
+                    id = id,
+                    value = e.optString("v"),
+                    path = e.optString("p").ifEmpty { null },
+                    unit = e.optString("u").ifEmpty { null }
+                )
             }
         }
         return mapa
@@ -335,6 +451,14 @@ object TableroDraftStore {
                 (idsChecklistTrifasicoAnterior[old.id] ?: old.id) to old
             }
         } else checklistGuardado
+        val modoAnterior = runCatching {
+            MeasurementEvidenceMode.valueOf(o.optString("measurementEvidenceMode", MeasurementEvidenceMode.INDIVIDUAL.name))
+        }.getOrDefault(MeasurementEvidenceMode.INDIVIDUAL)
+        val modosGuardados = o.optJSONObject("measurementGroupModes")
+        val modosPorGrupo = TrifasicoMeasurementGroups.all.associate { group ->
+            val guardado = modosGuardados?.optString(group.id).orEmpty()
+            group.id to (runCatching { MeasurementEvidenceMode.valueOf(guardado) }.getOrNull() ?: modoAnterior)
+        }
         return base.copy(
             registration = base.registration.copy(
                 descripcion = o.optString("descripcion"),
@@ -345,8 +469,15 @@ object TableroDraftStore {
             previousPhotos = fotosDesdeJson(o.optJSONArray("previousPhotos")),
             measurements = base.measurements.map { m ->
                 val d = mediciones[m.variableId]
-                m.copy(value = d?.first ?: "", photoPath = d?.second)
+                m.copy(value = d?.value ?: "", photoPath = d?.path, unit = d?.unit ?: m.unit)
             },
+            measurementEvidenceMode = modoAnterior,
+            measurementGroupModes = modosPorGrupo,
+            measurementGroupPhotos = o.optJSONObject("measurementGroupPhotos")?.let { fotos ->
+                TrifasicoMeasurementGroups.all.mapNotNull { group ->
+                    fotos.optString(group.id).takeIf { it.isNotBlank() }?.let { group.id to it }
+                }.toMap()
+            }.orEmpty(),
             reaprietePhoto = o.optString("reaprieteFoto").ifEmpty { null },
             aseoPhoto = o.optString("aseoFoto").ifEmpty { null },
             checklist = base.checklist.map { c ->
@@ -375,7 +506,7 @@ object TableroDraftStore {
             previousPhotos = fotosDesdeJson(o.optJSONArray("previousPhotos")),
             measurements = base.measurements.map { m ->
                 val d = mediciones[m.variableId]
-                m.copy(value = d?.first ?: "", photoPath = d?.second)
+                m.copy(value = d?.value ?: "", photoPath = d?.path, unit = d?.unit ?: m.unit)
             },
             reaprietePhoto = o.optString("reaprieteFoto").ifEmpty { null },
             aseoPhoto = o.optString("aseoFoto").ifEmpty { null },

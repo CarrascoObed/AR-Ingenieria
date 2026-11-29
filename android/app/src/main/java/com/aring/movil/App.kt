@@ -52,6 +52,7 @@ import com.aring.movil.ui.panel.TableroConfirmacion
 import com.aring.movil.ui.panel.TableroFlujo
 import com.aring.movil.ui.panel.TableroSeleccion
 import com.aring.movil.ui.screens.LoginScreen
+import com.aring.movil.ui.tecnico.AdministrarAyudantesScreen
 import com.aring.movil.ui.tecnico.DetalleTareaTecnico
 import com.aring.movil.ui.tecnico.IngresarTareaScreen
 import com.aring.movil.ui.tecnico.TareasTecnicoScreen
@@ -86,7 +87,6 @@ fun App() {
     LaunchedEffect(Unit) {
         // Borra sesiones de administrador guardadas por versiones anteriores de la app.
         Prefs.borrarAdmin()
-        ApiService.token = Prefs.leerTokenTecnico()
     }
 
     if (tecnico != null) {
@@ -111,6 +111,7 @@ fun App() {
 private sealed interface PantallaTec {
     data object Lista : PantallaTec
     data class Detalle(val tarea: Tarea) : PantallaTec
+    data class AdministrarAyudantes(val tarea: Tarea) : PantallaTec
     data class Ingresar(val tarea: Tarea) : PantallaTec
     data class SeleccionTablero(val tarea: Tarea) : PantallaTec
     data class FlujoTablero(val tarea: Tarea, val tipo: String, val inspectionId: String) : PantallaTec
@@ -122,6 +123,7 @@ private val PantallaTecSaver = listSaver<PantallaTec, String>(
         when (pantalla) {
             is PantallaTec.Lista -> listOf("Lista")
             is PantallaTec.Detalle -> listOf("Detalle", pantalla.tarea.id.toString())
+            is PantallaTec.AdministrarAyudantes -> listOf("AdministrarAyudantes", pantalla.tarea.id.toString())
             is PantallaTec.Ingresar -> listOf("Ingresar", pantalla.tarea.id.toString())
             is PantallaTec.SeleccionTablero -> listOf("SeleccionTablero", pantalla.tarea.id.toString())
             is PantallaTec.FlujoTablero -> listOf("FlujoTablero", pantalla.tarea.id.toString(), pantalla.tipo, pantalla.inspectionId)
@@ -133,6 +135,7 @@ private val PantallaTecSaver = listSaver<PantallaTec, String>(
             ?.let { id -> Repositorio.tareas.firstOrNull { it.id == id } }
         when (lista[0]) {
             "Detalle" -> tarea?.let { PantallaTec.Detalle(it) }
+            "AdministrarAyudantes" -> tarea?.let { PantallaTec.AdministrarAyudantes(it) }
             "Ingresar" -> tarea?.let { PantallaTec.Ingresar(it) }
             "SeleccionTablero" -> tarea?.let { PantallaTec.SeleccionTablero(it) }
             "FlujoTablero" -> tarea?.let { PantallaTec.FlujoTablero(it, lista.getOrNull(2) ?: "", lista.getOrNull(3) ?: newId()) }
@@ -151,6 +154,7 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
     }
     val tareaIdEnFlujo = when (val actual = pantalla) {
         is PantallaTec.Detalle -> actual.tarea.id
+        is PantallaTec.AdministrarAyudantes -> actual.tarea.id
         is PantallaTec.Ingresar -> actual.tarea.id
         is PantallaTec.SeleccionTablero -> actual.tarea.id
         is PantallaTec.FlujoTablero -> actual.tarea.id
@@ -161,6 +165,8 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
     var confirmarFinalizar by rememberSaveable { mutableStateOf(false) }
     var tareaFinalizarId by rememberSaveable { mutableIntStateOf(0) }
     var errorFinalizar by remember { mutableStateOf("") }
+    var errorCargaTareas by remember { mutableStateOf("") }
+    var segundosParaConsultar by remember { mutableIntStateOf(5) }
     val progresoCierre = remember { mutableStateMapOf<Int, String>() }
     val scope = rememberCoroutineScope()
 
@@ -175,12 +181,38 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
             it.estado.equals("En proceso", ignoreCase = true) || it.sincronizacionPendiente
         }
         if (!forzar && hayTareaActiva) return
-        scope.launch { runCatching { Repositorio.cargarTecnico(tecnico.id) } }
+        scope.launch {
+            errorCargaTareas = ""
+            try {
+                Repositorio.cargarTecnico(tecnico.id)
+            } catch (e: Exception) {
+                errorCargaTareas = e.message ?: "No se pudieron cargar las tareas asignadas."
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
         val cacheTieneTareaActiva = Repositorio.cargarCacheLocal(tecnico.id)
-        if (!cacheTieneTareaActiva) runCatching { Repositorio.cargarTecnico(tecnico.id) }
+        if (!cacheTieneTareaActiva) refrescarTecnico(forzar = true)
+    }
+
+    LaunchedEffect(tecnico.id, pantalla is PantallaTec.Lista) {
+        if (pantalla !is PantallaTec.Lista) {
+            segundosParaConsultar = 5
+            return@LaunchedEffect
+        }
+        while (true) {
+            for (segundo in 5 downTo 1) {
+                segundosParaConsultar = segundo
+                kotlinx.coroutines.delay(1_000)
+            }
+            try {
+                Repositorio.consultarNuevasTareasAsignadas(tecnico.id)
+                errorCargaTareas = ""
+            } catch (e: Exception) {
+                errorCargaTareas = e.message ?: "No se pudieron consultar nuevas tareas asignadas."
+            }
+        }
     }
 
     LaunchedEffect(tecnico.id) {
@@ -270,7 +302,10 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
 
     fun volver() {
         errorFinalizar = ""
-        pantalla = PantallaTec.Lista
+        pantalla = when (val actual = pantalla) {
+            is PantallaTec.AdministrarAyudantes -> PantallaTec.Detalle(tareaActual(actual.tarea))
+            else -> PantallaTec.Lista
+        }
     }
 
     Column(
@@ -284,6 +319,7 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                 iniciales = inicialesDe(tecnico.nombre, tecnico.apellido),
                 nombre = tecnico.nombre,
                 apellido = tecnico.apellido,
+                segundosParaConsultar = if (pantalla is PantallaTec.Lista) segundosParaConsultar else null,
                 onBack = if (pantalla is PantallaTec.Lista) {
                     null
                 } else {
@@ -303,7 +339,8 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                 is PantallaTec.Lista -> {
                     TareasTecnicoScreen(
                         tecnico = tecnico,
-                        onAbrirTarea = { pantalla = PantallaTec.Detalle(it) }
+                        onAbrirTarea = { pantalla = PantallaTec.Detalle(it) },
+                        errorCarga = errorCargaTareas
                     )
                 }
                 is PantallaTec.Detalle -> {
@@ -314,6 +351,9 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                         cierrePendiente = OfflineSync.pendiente(tarea.id),
                         errorCierre = OfflineSync.errorCierre(tarea.id),
                         progresoCierre = progresoCierre[tarea.id].orEmpty(),
+                        onAdministrarAyudantes = {
+                            pantalla = PantallaTec.AdministrarAyudantes(tarea)
+                        },
                         onCorregirCierre = {
                             if (OfflineSync.liberarCierreParaCorreccion(tarea.id)) {
                                 val editable = tarea.copy(estado = "En proceso", sincronizacionPendiente = false)
@@ -325,11 +365,25 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                             }
                         },
                         onIngresar = {
-                            pantalla = if (OfflineSync.pendiente(tarea.id)) {
+                            pantalla = if (
+                                OfflineSync.pendiente(tarea.id) ||
+                                tarea.estado.equals("En proceso", ignoreCase = true)
+                            ) {
                                 PantallaTec.SeleccionTablero(tarea)
                             } else {
                                 PantallaTec.Ingresar(tarea)
                             }
+                        }
+                    )
+                }
+                is PantallaTec.AdministrarAyudantes -> {
+                    val tarea = tareaActual(p.tarea)
+                    AdministrarAyudantesScreen(
+                        tecnico = tecnico,
+                        tarea = tarea,
+                        onGuardado = { actualizada ->
+                            OfflineTaskCache.save(tecnico.id, Repositorio.tareas.toList())
+                            pantalla = PantallaTec.Detalle(actualizada)
                         }
                     )
                 }
@@ -348,13 +402,19 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                             onVolverATareas = { volver() }
                         )
                     } else {
+                        val borradores = TableroDraftStore.listar(
+                            tarea.id,
+                            tecnico.id,
+                            tarea.codigo,
+                            tarea.fechaInicio
+                        )
                         TableroSeleccion(
                             tarea = tarea,
-                            borradores = TableroDraftStore.listar(tarea.id),
+                            borradores = borradores,
                             scrollState = tableroScrollState,
                             puedeFinalizar = tarea.esCabecera(tecnico.id),
                             onSeleccionarTipo = { tipo ->
-                                val cantidad = maxOf(tarea.tablerosRealizados, TableroDraftStore.listar(tarea.id).size)
+                                val cantidad = maxOf(tarea.tablerosRealizados, borradores.size)
                                 if (cantidad >= 100) {
                                     errorFinalizar = "Esta tarea alcanzó el límite de 100 tableros."
                                 } else {
@@ -448,7 +508,12 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                             errorFinalizar = "Solo el técnico responsable puede finalizar la tarea."
                             return@launch
                         }
-                        val borradores = TableroDraftStore.listar(tareaFinalizarId)
+                        val borradores = TableroDraftStore.listar(
+                            tareaFinalizarId,
+                            tecnico.id,
+                            tarea.codigo,
+                            tarea.fechaInicio
+                        )
                         if (borradores.isEmpty() && tarea.tablerosRealizados == 0 && OfflineSync.informes(tareaFinalizarId).isEmpty()) {
                             errorFinalizar = "Esta tarea no tiene tableros inspeccionados. Registre al menos uno antes de finalizar."
                             return@launch

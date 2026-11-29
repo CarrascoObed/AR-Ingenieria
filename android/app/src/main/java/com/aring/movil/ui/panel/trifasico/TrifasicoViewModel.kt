@@ -4,6 +4,8 @@ import com.aring.movil.data.panel.ChecklistStatus
 import com.aring.movil.data.panel.TableroDraftStore
 import com.aring.movil.data.panel.PhotoSlot
 import com.aring.movil.data.panel.TrifasicoState
+import com.aring.movil.data.panel.MeasurementEvidenceMode
+import com.aring.movil.data.panel.TrifasicoMeasurementGroups
 import com.aring.movil.data.panel.TrifasicoValidation
 import com.aring.movil.data.panel.ValidationResult
 import com.aring.movil.data.TableroExistente
@@ -22,23 +24,15 @@ class TrifasicoViewModel(private val tareaId: Int, private val inspectionId: Str
     private val _changeVersion = MutableStateFlow(0)
     val changeVersion: StateFlow<Int> = _changeVersion.asStateFlow()
 
-    init {
-        if (borradorInicial?.finished == true) {
-            _state.value = _state.value.copy(finished = false)
-            TableroDraftStore.guardarTrifasico(tareaId, _state.value, inspectionId)
-        }
-    }
-
     private fun cambiar(transformar: (TrifasicoState) -> TrifasicoState) {
         _state.update(transformar)
         _changeVersion.update { it + 1 }
-        TableroDraftStore.guardarTrifasico(tareaId, _state.value, inspectionId)
     }
 
     fun startNewInspection() {
         val nuevo = TrifasicoState(inspectionId = inspectionId)
         _state.value = nuevo
-        TableroDraftStore.guardarTrifasico(tareaId, nuevo, inspectionId)
+        _changeVersion.update { it + 1 }
     }
 
     fun setDescripcion(value: String) =
@@ -55,6 +49,13 @@ class TrifasicoViewModel(private val tareaId: Int, private val inspectionId: Str
             tamanioTablero = state.value.registration.tamanioTablero,
             tablerosServidor = tablerosServidor
         )
+
+    fun descripcionDuplicada(): Boolean = TableroDraftStore.hayDescripcionDuplicada(
+        tareaId = tareaId,
+        tipo = com.aring.movil.data.panel.TYPE_TRIFASICO,
+        inspectionId = inspectionId,
+        descripcion = state.value.registration.descripcion
+    )
 
     fun marcarDuplicado() = TableroDraftStore.marcarDuplicado(tareaId, com.aring.movil.data.panel.TYPE_TRIFASICO, inspectionId)
 
@@ -89,6 +90,13 @@ class TrifasicoViewModel(private val tareaId: Int, private val inspectionId: Str
             )
         }
 
+    fun setMeasurementUnit(variableId: String, unit: String) =
+        cambiar { st ->
+            st.copy(measurements = st.measurements.map {
+                if (it.variableId == variableId) it.copy(unit = unit) else it
+            })
+        }
+
     fun setMeasurementPhoto(variableId: String, path: String?) =
         cambiar { st ->
             st.copy(
@@ -96,6 +104,24 @@ class TrifasicoViewModel(private val tareaId: Int, private val inspectionId: Str
                     if (it.variableId == variableId) it.copy(photoPath = path) else it
                 }
             )
+        }
+
+    fun setMeasurementEvidenceMode(mode: MeasurementEvidenceMode) =
+        cambiar { st ->
+            st.copy(
+                measurementEvidenceMode = mode,
+                measurementGroupModes = TrifasicoMeasurementGroups.all.associate { it.id to mode }
+            )
+        }
+
+    fun setMeasurementGroupMode(groupId: String, mode: MeasurementEvidenceMode) =
+        cambiar { st -> st.copy(measurementGroupModes = st.measurementGroupModes + (groupId to mode)) }
+
+    fun setMeasurementGroupPhoto(groupId: String, path: String?) =
+        cambiar { st ->
+            st.copy(measurementGroupPhotos = st.measurementGroupPhotos.toMutableMap().apply {
+                if (path == null) remove(groupId) else put(groupId, path)
+            })
         }
 
     fun setReaprietePhoto(path: String?) = cambiar { it.copy(reaprietePhoto = path) }
@@ -171,5 +197,6 @@ class TrifasicoViewModel(private val tareaId: Int, private val inspectionId: Str
 
     fun finalize() {
         cambiar { it.copy(finished = true) }
+        TableroDraftStore.guardarTrifasico(tareaId, _state.value, inspectionId)
     }
 }

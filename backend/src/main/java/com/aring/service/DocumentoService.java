@@ -8,6 +8,7 @@ import com.aring.model.ImagenTablero;
 import com.aring.model.InformeTablero;
 import com.aring.model.MedicionTablero;
 import com.aring.model.ObservacionTablero;
+import com.aring.dto.FilaValorizacionDto;
 import com.aring.model.Tarea;
 import com.aring.model.Tecnico;
 import com.aring.model.TipoTablero;
@@ -86,6 +87,7 @@ import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.TimeUnit;
@@ -350,6 +352,7 @@ public class DocumentoService {
         }
     }
 
+
     @Transactional(readOnly = true)
     public byte[] documentosTareaZip(String codigo) {
         List<Tarea> tareas = tareasFinalizadasConDatos(codigo, null, null);
@@ -425,6 +428,13 @@ public class DocumentoService {
                 .orElse(null);
     }
 
+    public DatosArchivoTarea datosArchivoTarea(Long tareaId) {
+        return tareaRepository.findById(tareaId)
+                .map(tarea -> new DatosArchivoTarea(tarea.getCodigo(), tarea.getNombreRecinto(),
+                        tarea.getFechaCreacion(), tarea.getFechaInicio(), tarea.getFechaFin()))
+                .orElse(null);
+    }
+
     public record TareaInforme(Long id, String codigo, String nombreRecinto, String direccion,
                                String nombreTecnico, Instant fecha) {
     }
@@ -468,6 +478,11 @@ public class DocumentoService {
 
     @Transactional(readOnly = true)
     public InformeTarea informeTareaWord(Long tareaId) {
+        return informeTareaWord(tareaId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public InformeTarea informeTareaWord(Long tareaId, List<FilaValorizacionDto> filasValorizacion) {
         Tarea tarea = tareaRepository.findById(tareaId)
                 .orElseThrow(() -> new ApiException("La tarea no existe.",
                         org.springframework.http.HttpStatus.NOT_FOUND));
@@ -477,7 +492,8 @@ public class DocumentoService {
                     org.springframework.http.HttpStatus.NOT_FOUND);
         }
         return new InformeTarea(
-                generarInformeWord(List.of(tarea)),
+                generarInformeWord(List.of(tarea), Map.of(tarea.getId(), filasValorizacion == null
+                        ? List.of() : List.copyOf(filasValorizacion)), filasValorizacion != null),
                 new DatosArchivoTarea(
                         tarea.getCodigo(),
                         tarea.getNombreRecinto(),
@@ -503,6 +519,11 @@ public class DocumentoService {
     }
 
     private byte[] generarInformeWord(List<Tarea> tareas) {
+        return generarInformeWord(tareas, Map.of(), false);
+    }
+
+    private byte[] generarInformeWord(List<Tarea> tareas, Map<Long, List<FilaValorizacionDto>> filasPorTarea,
+                                     boolean incluirValorizacion) {
         try (XWPFDocument document = new XWPFDocument();
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
 
@@ -512,7 +533,8 @@ public class DocumentoService {
                 if (informes.isEmpty()) {
                     continue;
                 }
-                agregarInformeTarea(document, tarea, informes);
+                agregarInformeTarea(document, tarea, informes,
+                        incluirValorizacion ? filasPorTarea.getOrDefault(tarea.getId(), List.of()) : null);
                 hayInformes = true;
             }
 
@@ -532,6 +554,40 @@ public class DocumentoService {
         } catch (Exception e) {
             throw new ApiException("No se pudo generar el archivo Word: " + e,
                     org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    public byte[] convertirDocxAPdf(byte[] docx) {
+        Path temporal = null;
+        try {
+            temporal = Files.createTempDirectory("aring-vista-previa-");
+            Path entrada = temporal.resolve("informe.docx");
+            Files.write(entrada, docx);
+            Process proceso = new ProcessBuilder("soffice", "--headless",
+                    "-env:UserInstallation=" + temporal.resolve("perfil-libreoffice").toUri(),
+                    "--convert-to", "pdf", "--outdir", temporal.toString(), entrada.toString())
+                    .redirectErrorStream(true).start();
+            if (!proceso.waitFor(180, TimeUnit.SECONDS)) {
+                proceso.destroyForcibly();
+                throw new IllegalStateException("Se agotó el tiempo al preparar la vista previa.");
+            }
+            Path pdf = temporal.resolve("informe.pdf");
+            if (proceso.exitValue() != 0 || !Files.isRegularFile(pdf) || Files.size(pdf) == 0) {
+                String detalle = new String(proceso.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+                throw new IllegalStateException("No se pudo preparar la vista previa del informe. " + detalle);
+            }
+            return Files.readAllBytes(pdf);
+        } catch (Exception e) {
+            throw new ApiException("No se pudo preparar la vista previa del Word: " + e.getMessage(),
+                    org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR);
+        } finally {
+            if (temporal != null) {
+                try (var archivos = Files.walk(temporal)) {
+                    archivos.sorted(Comparator.reverseOrder()).forEach(ruta -> {
+                        try { Files.deleteIfExists(ruta); } catch (Exception ignored) { }
+                    });
+                } catch (Exception ignored) { }
+            }
         }
     }
 
@@ -583,7 +639,8 @@ public class DocumentoService {
         }
     }
 
-    private void agregarInformeTarea(XWPFDocument document, Tarea tarea, List<InformeTablero> informes) {
+    private void agregarInformeTarea(XWPFDocument document, Tarea tarea, List<InformeTablero> informes,
+                                     List<FilaValorizacionDto> filasValorizacion) {
         agregarPortada(document, tarea, informes);
         saltoPagina(document);
         agregarIndice(document);
@@ -605,7 +662,7 @@ public class DocumentoService {
         agregarRespaldoTermografia(document, informes);
 
         tituloSeccion(document, "6. Resumen de mantenimiento y observaciones.");
-        agregarResumenMantenimiento(document, informes);
+        agregarResumenMantenimiento(document, informes, filasValorizacion);
 
         tituloSeccion(document, "7. Agradecimientos.");
         parrafoCuerpo(document,
@@ -1338,7 +1395,8 @@ public class DocumentoService {
                 || "Termografía".equalsIgnoreCase(texto(item.getLabel()));
     }
 
-    private void agregarResumenMantenimiento(XWPFDocument document, List<InformeTablero> informes) {
+    private void agregarResumenMantenimiento(XWPFDocument document, List<InformeTablero> informes,
+                                              List<FilaValorizacionDto> filasValorizacion) {
         parrafoCuerpo(document,
                 "Se realiza el procedimiento estándar para mantenimiento preventivo de tableros: limpieza, "
                         + "inspección visual, medición de parámetros eléctricos y termografía.");
@@ -1352,7 +1410,10 @@ public class DocumentoService {
                 observaciones.add(nombreTablero + " - " + texto(observacion.getTexto()));
             }
         }
-        if (observaciones.isEmpty()) {
+        if (filasValorizacion != null) {
+            parrafoCuerpo(document, "Se detectan las siguientes observaciones durante el mantenimiento:");
+            agregarTablaValorizacionResumen(document, filasValorizacion);
+        } else if (observaciones.isEmpty()) {
             parrafoCuerpo(document,
                     "No se detectan observaciones de operatividad a la fecha en los tableros revisados.");
         } else {
@@ -1364,6 +1425,48 @@ public class DocumentoService {
 
         parrafoCuerpo(document,
                 "Se sugiere cambio de componentes una vez se detecte falla, para evitar problemas acumulados en el tiempo.");
+    }
+
+    private void agregarTablaValorizacionResumen(XWPFDocument document, List<FilaValorizacionDto> filas) {
+        if (filas.isEmpty()) {
+            parrafoCuerpo(document, "No se incluyeron observaciones valorizadas.");
+            return;
+        }
+        String[] titulos = {"Piso", "Ubicación", "Descripción", "Tipo", "Tamaño", "Observaciones",
+                "Criticidad", "Valor reparación"};
+        String[] anchos = {"650", "1200", "1900", "850", "800", "2500", "1000", "900"};
+        XWPFTable tabla = document.createTable(filas.size() + 1, titulos.length);
+        tabla.setWidth("100%");
+        tabla.setTableAlignment(TableRowAlign.LEFT);
+        for (int col = 0; col < titulos.length; col++) {
+            configurarCeldaTablaCompacta(tabla.getRow(0).getCell(col), titulos[col], "4B2495", "FFFFFF",
+                    true, false, anchos[col], 8);
+        }
+        for (int index = 0; index < filas.size(); index++) {
+            FilaValorizacionDto fila = filas.get(index);
+            String fondo = switch (fila.criticidad() == null ? "" : fila.criticidad()) {
+                case "GRAVE" -> "FCE4E4";
+                case "MEDIA" -> "FFF0DB";
+                case "LEVE" -> "E6F4EA";
+                default -> index % 2 == 0 ? "FFFFFF" : "F7F6FC";
+            };
+            String[] valores = {fila.piso(), fila.ubicacion(), fila.descripcion(), fila.tipoTablero(),
+                    fila.tamanioTablero(), fila.observacion(), etiquetaCriticidad(fila.criticidad()),
+                    fila.valorReparacion()};
+            for (int col = 0; col < valores.length; col++) {
+                configurarCeldaTablaCompacta(tabla.getRow(index + 1).getCell(col), valores[col], fondo,
+                        "333333", false, false, anchos[col], 8);
+            }
+        }
+    }
+
+    private String etiquetaCriticidad(String criticidad) {
+        return switch (criticidad == null ? "" : criticidad) {
+            case "GRAVE" -> "Grave";
+            case "MEDIA" -> "Observación media";
+            case "LEVE" -> "Observación leve";
+            default -> "";
+        };
     }
 
     private void agregarEncabezadoLogo(XWPFDocument document) {

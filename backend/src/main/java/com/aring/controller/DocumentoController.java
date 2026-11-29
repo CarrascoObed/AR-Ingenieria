@@ -1,10 +1,19 @@
 package com.aring.controller;
 
 import com.aring.service.DocumentoService;
+import com.aring.service.RevisionInformeService;
+import com.aring.dto.GuardarRevisionInformeRequest;
+import com.aring.dto.RevisionInformeDto;
+import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -33,9 +42,11 @@ public class DocumentoController {
             .withZone(ZONA_CHILE);
 
     private final DocumentoService documentoService;
+    private final RevisionInformeService revisionInformeService;
 
-    public DocumentoController(DocumentoService documentoService) {
+    public DocumentoController(DocumentoService documentoService, RevisionInformeService revisionInformeService) {
         this.documentoService = documentoService;
+        this.revisionInformeService = revisionInformeService;
     }
 
     @GetMapping("/edificios/sugerencias")
@@ -123,6 +134,45 @@ public class DocumentoController {
         DocumentoService.InformeTarea informe = documentoService.informeTareaWord(tareaId);
         return descargar(informe.bytes(), nombreArchivo(informe.tarea(), ".docx",
                 "informe-tareas-finalizadas.docx"), WORD_MEDIA_TYPE);
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @GetMapping("/tareas/{tareaId}/revision")
+    public RevisionInformeDto obtenerRevision(@PathVariable Long tareaId) {
+        return revisionInformeService.obtener(tareaId);
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @PutMapping("/tareas/{tareaId}/revision")
+    public RevisionInformeDto guardarRevision(@PathVariable Long tareaId,
+                                              @Valid @RequestBody GuardarRevisionInformeRequest request) {
+        return revisionInformeService.guardar(tareaId, request);
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @PostMapping("/tareas/{tareaId}/revision/finalizar")
+    public RevisionInformeDto finalizarRevision(@PathVariable Long tareaId) {
+        return revisionInformeService.finalizar(tareaId);
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @GetMapping("/tareas/{tareaId}/revision/vista-previa.pdf")
+    public ResponseEntity<byte[]> vistaPrevia(@PathVariable Long tareaId) {
+        byte[] pdf = revisionInformeService.vistaPreviaPdf(tareaId);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=revision-informe.pdf")
+                .contentType(MediaType.APPLICATION_PDF)
+                .contentLength(pdf.length)
+                .body(pdf);
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @GetMapping("/tareas/{tareaId}/informe-final.docx")
+    public ResponseEntity<byte[]> descargarInformeFinal(@PathVariable Long tareaId) {
+        byte[] word = revisionInformeService.informeFinal(tareaId);
+        String nombre = nombreArchivo(documentoService.datosArchivoTarea(tareaId), ".docx",
+                "informe-tarea-" + tareaId + ".docx");
+        return descargar(word, nombre, WORD_MEDIA_TYPE);
     }
 
     private String nombreArchivo(DocumentoService.DatosArchivoTarea tarea, String extension, String respaldo) {

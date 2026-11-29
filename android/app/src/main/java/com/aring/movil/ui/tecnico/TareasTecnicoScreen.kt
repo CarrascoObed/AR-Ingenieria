@@ -32,6 +32,7 @@ import com.aring.movil.data.Tarea
 import com.aring.movil.data.Tecnico
 import com.aring.movil.ui.components.ChipEstado
 import com.aring.movil.ui.components.ConfirmarDialog
+import com.aring.movil.ui.components.BannerError
 import com.aring.movil.ui.components.Tarjeta
 import com.aring.movil.ui.components.Vacio
 import com.aring.movil.ui.theme.TextoGris
@@ -42,6 +43,7 @@ import com.aring.movil.ui.theme.Violeta
 fun TareasTecnicoScreen(
     tecnico: Tecnico,
     onAbrirTarea: (Tarea) -> Unit,
+    errorCarga: String = "",
 ) {
     var ocultasFinalizadas by remember(tecnico.id) {
         mutableStateOf(Prefs.leerOcultasFinalizadas().mapNotNull { it.toIntOrNull() }.toSet())
@@ -74,6 +76,8 @@ fun TareasTecnicoScreen(
             fontSize = 14.sp
         )
         Spacer(Modifier.height(12.dp))
+        BannerError(errorCarga)
+        if (errorCarga.isNotBlank()) Spacer(Modifier.height(8.dp))
 
         if (tareas.isEmpty() && !hayHistorial) {
             Vacio(

@@ -22,23 +22,15 @@ class MonofasicoViewModel(private val tareaId: Int, private val inspectionId: St
     private val _changeVersion = MutableStateFlow(0)
     val changeVersion: StateFlow<Int> = _changeVersion.asStateFlow()
 
-    init {
-        if (borradorInicial?.finished == true) {
-            _state.value = _state.value.copy(finished = false)
-            TableroDraftStore.guardarMonofasico(tareaId, _state.value, inspectionId)
-        }
-    }
-
     private fun cambiar(transformar: (MonofasicoState) -> MonofasicoState) {
         _state.update(transformar)
         _changeVersion.update { it + 1 }
-        TableroDraftStore.guardarMonofasico(tareaId, _state.value, inspectionId)
     }
 
     fun startNewInspection() {
         val nuevo = MonofasicoState(inspectionId = inspectionId)
         _state.value = nuevo
-        TableroDraftStore.guardarMonofasico(tareaId, nuevo, inspectionId)
+        _changeVersion.update { it + 1 }
     }
 
     fun setDescripcion(value: String) =
@@ -55,6 +47,13 @@ class MonofasicoViewModel(private val tareaId: Int, private val inspectionId: St
             tamanioTablero = "",
             tablerosServidor = tablerosServidor
         )
+
+    fun descripcionDuplicada(): Boolean = TableroDraftStore.hayDescripcionDuplicada(
+        tareaId = tareaId,
+        tipo = com.aring.movil.data.panel.TYPE_MONOFASICO,
+        inspectionId = inspectionId,
+        descripcion = state.value.registration.descripcion
+    )
 
     fun marcarDuplicado() = TableroDraftStore.marcarDuplicado(tareaId, com.aring.movil.data.panel.TYPE_MONOFASICO, inspectionId)
 
@@ -84,6 +83,13 @@ class MonofasicoViewModel(private val tareaId: Int, private val inspectionId: St
                     if (it.variableId == variableId) it.copy(value = value) else it
                 }
             )
+        }
+
+    fun setMeasurementUnit(variableId: String, unit: String) =
+        cambiar { st ->
+            st.copy(measurements = st.measurements.map {
+                if (it.variableId == variableId) it.copy(unit = unit) else it
+            })
         }
 
     fun setMeasurementPhoto(variableId: String, path: String?) =
@@ -168,5 +174,6 @@ class MonofasicoViewModel(private val tareaId: Int, private val inspectionId: St
 
     fun finalize() {
         cambiar { it.copy(finished = true) }
+        TableroDraftStore.guardarMonofasico(tareaId, _state.value, inspectionId)
     }
 }

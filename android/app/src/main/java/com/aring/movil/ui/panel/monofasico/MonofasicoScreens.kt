@@ -1,5 +1,8 @@
 package com.aring.movil.ui.panel.monofasico
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -12,12 +15,16 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import java.util.Locale
+import kotlinx.coroutines.delay
 import com.aring.movil.camera.OpenCamera
 import com.aring.movil.camera.PhotoBus
-import com.aring.movil.data.panel.esValorNumerico
-import com.aring.movil.data.panel.requiereValorNumerico
 import com.aring.movil.data.panel.ChecklistCommentSuggestions
 import com.aring.movil.data.panel.MonofasicoChecklistSuggestions
+import com.aring.movil.data.panel.TableroDraftStore
 import com.aring.movil.ui.panel.common.ChecklistCard
 import com.aring.movil.ui.panel.common.ChecklistObservationsSection
 import com.aring.movil.ui.panel.common.CollectPhotoResult
@@ -40,18 +47,34 @@ fun MonofasicoRegistroScreen(
     vm: MonofasicoViewModel,
     nombresServidor: List<com.aring.movil.data.TableroExistente> = emptyList(),
     onNext: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onStepSelected: (Int) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
-    var confirmarDuplicado by remember { mutableStateOf(false) }
-    val registroDuplicado = vm.tableroDuplicado(nombresServidor)
+    var nombreDuplicadoDetectado by remember { mutableStateOf("") }
+    var nombreDuplicadoConfirmado by remember { mutableStateOf("") }
+    val descripcionFocusRequester = remember { FocusRequester() }
+    fun normalizarNombre(value: String) = value.trim().replace("\\s+".toRegex(), " ").lowercase(Locale.ROOT)
+    fun verificarNombreDuplicado(): Boolean {
+        val nombre = state.registration.descripcion
+        val existeEnServidor = nombresServidor.any {
+            it.clientOperationId != state.inspectionId && TableroDraftStore.nombresIguales(it.descripcion, nombre)
+        }
+        return vm.descripcionDuplicada() || existeEnServidor
+    }
+    fun advertirSiDuplicado() {
+        val nombre = state.registration.descripcion
+        if (nombre.isNotBlank() && normalizarNombre(nombre) != nombreDuplicadoConfirmado && verificarNombreDuplicado()) {
+            nombreDuplicadoDetectado = nombre.trim()
+        }
+    }
     fun avanzar() {
         val result = vm.validate(1)
         if (!result.valid) {
             error = result.message
-        } else if (registroDuplicado) {
-            confirmarDuplicado = true
+        } else if (normalizarNombre(state.registration.descripcion) != nombreDuplicadoConfirmado && verificarNombreDuplicado()) {
+            nombreDuplicadoDetectado = state.registration.descripcion.trim()
         } else {
             onNext()
         }
@@ -60,11 +83,12 @@ fun MonofasicoRegistroScreen(
     PhaseScreen(
         step = 1,
         onBack = onBack,
+        onStepSelected = onStepSelected,
         topBarTitle = "Registro",
         content = {
             SectionTitle("Registro de mantenimiento preventivo")
             Spacing16()
-            FormTextField("Descripción", state.registration.descripcion) {
+            FormTextField("Descripción", state.registration.descripcion, modifier = Modifier.focusRequester(descripcionFocusRequester)) {
                 error = null
                 vm.setDescripcion(it)
             }
@@ -72,48 +96,62 @@ fun MonofasicoRegistroScreen(
             FormTextField(
                 "Ubicación",
                 state.registration.ubicacion,
-                sugerencias = ChecklistCommentSuggestions.ubicaciones
+                sugerencias = ChecklistCommentSuggestions.ubicaciones,
+                onFocusChange = { focused -> if (focused) advertirSiDuplicado() }
             ) { vm.setUbicacion(it) }
             Spacing12()
             FormTextField("Piso", state.registration.nivel, keyboardType = KeyboardType.Number) { vm.setNivel(it) }
             Spacing16()
             ErrorBanner(error)
         },
-        footer = {
-            PrimaryButton("Siguiente") {
-                avanzar()
-            }
-        }
+        onNext = { avanzar() }
     )
-    if (confirmarDuplicado) {
+    if (nombreDuplicadoDetectado.isNotBlank()) {
         AlertDialog(
-            onDismissRequest = { confirmarDuplicado = false },
-            title = { Text("Posible tablero duplicado") },
-            text = { Text("Ya existe un tablero con el mismo tipo, descripción, ubicación y nivel. Puedes volver a revisar el registro o continuar si corresponde a otro tablero físico.") },
+            onDismissRequest = {
+                nombreDuplicadoDetectado = ""
+                descripcionFocusRequester.requestFocus()
+            },
+            title = { Text("Nombre de tablero ya existe") },
+            text = { Text("Ya hay un tablero llamado «$nombreDuplicadoDetectado» en esta tarea. ¿Deseas continuar de todos modos?") },
             confirmButton = {
                 Button(onClick = {
-                    confirmarDuplicado = false
+                    nombreDuplicadoConfirmado = normalizarNombre(nombreDuplicadoDetectado)
                     vm.marcarDuplicado()
-                    onNext()
-                }) { Text("Crear igualmente") }
+                    nombreDuplicadoDetectado = ""
+                }) { Text("Continuar") }
             },
             dismissButton = {
-                TextButton(onClick = { confirmarDuplicado = false }) { Text("Revisar registro") }
+                TextButton(onClick = {
+                    nombreDuplicadoDetectado = ""
+                    descripcionFocusRequester.requestFocus()
+                }) { Text("Cambiar nombre") }
             }
         )
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MonofasicoEvidenciasPreviasScreen(
     vm: MonofasicoViewModel,
     onNext: () -> Unit,
     onBack: () -> Unit,
-    openCamera: OpenCamera
+    openCamera: OpenCamera,
+    onStepSelected: (Int) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
     var viewPhotoPath by remember { mutableStateOf<String?>(null) }
+    val agregarFotoRequester = remember { BringIntoViewRequester() }
+    val fotosTomadas = state.previousPhotos.count { it.path != null }
+
+    LaunchedEffect(fotosTomadas) {
+        if (fotosTomadas > 0) {
+            delay(120)
+            agregarFotoRequester.bringIntoView()
+        }
+    }
 
     CollectPhotoResult { res ->
         if (res.request.category == PhotoBus.CATEGORY_PREVIOUS) {
@@ -124,6 +162,7 @@ fun MonofasicoEvidenciasPreviasScreen(
     PhaseScreen(
         step = 2,
         onBack = onBack,
+        onStepSelected = onStepSelected,
         topBarTitle = "Evidencias previas",
         content = {
             SectionTitle("Evidencias previas")
@@ -148,18 +187,16 @@ fun MonofasicoEvidenciasPreviasScreen(
                 )
                 Spacing12()
             }
-            PrimaryButton("Agregar foto") {
+            PrimaryButton("Agregar foto", modifier = Modifier.bringIntoViewRequester(agregarFotoRequester)) {
                 val nextIndex = (state.previousPhotos.maxOfOrNull { it.index } ?: 0) + 1
                 openCamera(2, PhotoBus.CATEGORY_PREVIOUS, null, nextIndex, "Evidencia previa $nextIndex")
             }
             Spacing12()
             ErrorBanner(error)
         },
-        footer = {
-            PrimaryButton("Siguiente") {
-                val result = vm.validate(2)
-                if (result.valid) onNext() else error = result.message
-            }
+        onNext = {
+            val result = vm.validate(2)
+            if (result.valid) onNext() else error = result.message
         }
     )
 
@@ -171,11 +208,25 @@ fun MonofasicoVariablesScreen(
     vm: MonofasicoViewModel,
     onNext: () -> Unit,
     onBack: () -> Unit,
-    openCamera: OpenCamera
+    openCamera: OpenCamera,
+    onStepSelected: (Int) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
     var viewPhotoPath by remember { mutableStateOf<String?>(null) }
+    val focusers = remember(state.measurements.map { it.variableId }) {
+        state.measurements.associate { it.variableId to FocusRequester() }
+    }
+    var ultimaFotoReapriete by remember { mutableStateOf(state.reaprietePhoto) }
+
+    LaunchedEffect(state.reaprietePhoto) {
+        val fotoNueva = state.reaprietePhoto != null && state.reaprietePhoto != ultimaFotoReapriete
+        ultimaFotoReapriete = state.reaprietePhoto
+        if (fotoNueva && state.aseoPhoto == null) {
+            kotlinx.coroutines.delay(180)
+            openCamera(3, PhotoBus.CATEGORY_ASEO, null, -1, "Aseo")
+        }
+    }
 
     CollectPhotoResult { res ->
         when (res.request.category) {
@@ -189,43 +240,49 @@ fun MonofasicoVariablesScreen(
     PhaseScreen(
         step = 3,
         onBack = onBack,
+        onStepSelected = onStepSelected,
         topBarTitle = "Variables a medir",
         content = {
             SectionTitle("Variables a medir")
             SectionSubtitle("Registre cada variable y tome UNA fotografía por variable.")
             Spacing16()
-            state.measurements.forEach { measurement ->
+            state.measurements.forEachIndexed { index, measurement ->
                 MeasurementCard(
                     label = measurement.label,
                     unit = measurement.unit,
+                    unitOptions = if (measurement.variableId.contains("corriente")) listOf("Amp", "mA") else emptyList(),
+                    onUnitChange = { vm.setMeasurementUnit(measurement.variableId, it) },
                     value = measurement.value,
                     onValueChange = { vm.setMeasurementValue(measurement.variableId, it) },
                     photoPath = measurement.photoPath,
                     onTakePhoto = {
-                        val incompleta = state.measurements.takeWhile { it.variableId != measurement.variableId }
-                            .firstOrNull { requiereValorNumerico(it.unit) && !esValorNumerico(it.value) }
-                        if (incompleta == null) {
-                            error = null
-                            openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, measurement.variableId, -1, measurement.label)
-                        } else {
-                            error = "Ingrese un valor numérico para ${incompleta.label} antes de tomar la siguiente foto."
-                        }
+                        error = null
+                        openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, measurement.variableId, -1, measurement.label)
                     },
                     onViewPhoto = { measurement.photoPath?.let { viewPhotoPath = it } },
                     onRetakePhoto = {
-                        val incompleta = state.measurements.takeWhile { it.variableId != measurement.variableId }
-                            .firstOrNull { requiereValorNumerico(it.unit) && !esValorNumerico(it.value) }
-                        if (incompleta == null) {
-                            error = null
-                            openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, measurement.variableId, -1, measurement.label)
-                        } else {
-                            error = "Ingrese un valor numérico para ${incompleta.label} antes de tomar la siguiente foto."
-                        }
+                        error = null
+                        openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, measurement.variableId, -1, measurement.label)
                     },
                     onPhotoEdited = { nuevaRuta ->
                         vm.setMeasurementPhoto(measurement.variableId, nuevaRuta)
                     },
                     onPhotoDeleted = { vm.setMeasurementPhoto(measurement.variableId, null) },
+                    valueFocusRequester = focusers[measurement.variableId],
+                    onValueNext = {
+                        val siguiente = state.measurements.getOrNull(index + 1)
+                        if (siguiente != null) {
+                            if (siguiente.photoPath == null) {
+                                openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, siguiente.variableId, -1, siguiente.label)
+                            } else {
+                                focusers[siguiente.variableId]?.requestFocus()
+                            }
+                        } else if (state.reaprietePhoto == null) {
+                            openCamera(3, PhotoBus.CATEGORY_REAPRIETE, null, -1, "Reapriete")
+                        } else if (state.aseoPhoto == null) {
+                            openCamera(3, PhotoBus.CATEGORY_ASEO, null, -1, "Aseo")
+                        }
+                    },
                 )
                 Spacing12()
             }
@@ -235,27 +292,13 @@ fun MonofasicoVariablesScreen(
                 subtitle = "Obligatoria",
                 path = state.reaprietePhoto,
                 onTakePhoto = {
-                    val incompleta = state.measurements.firstOrNull {
-                        requiereValorNumerico(it.unit) && !esValorNumerico(it.value)
-                    }
-                    if (incompleta == null) {
-                        error = null
-                        openCamera(3, PhotoBus.CATEGORY_REAPRIETE, null, -1, "Reapriete")
-                    } else {
-                        error = "Ingrese un valor numérico para ${incompleta.label} antes de continuar."
-                    }
+                    error = null
+                    openCamera(3, PhotoBus.CATEGORY_REAPRIETE, null, -1, "Reapriete")
                 },
                 onViewPhoto = { state.reaprietePhoto?.let { viewPhotoPath = it } },
                 onRetakePhoto = {
-                    val incompleta = state.measurements.firstOrNull {
-                        requiereValorNumerico(it.unit) && !esValorNumerico(it.value)
-                    }
-                    if (incompleta == null) {
-                        error = null
-                        openCamera(3, PhotoBus.CATEGORY_REAPRIETE, null, -1, "Reapriete")
-                    } else {
-                        error = "Ingrese un valor numérico para ${incompleta.label} antes de continuar."
-                    }
+                    error = null
+                    openCamera(3, PhotoBus.CATEGORY_REAPRIETE, null, -1, "Reapriete")
                 },
                 onPhotoEdited = { vm.setReaprietePhoto(it) },
                 onPhotoDeleted = { vm.setReaprietePhoto(null) }
@@ -266,27 +309,13 @@ fun MonofasicoVariablesScreen(
                 subtitle = "Obligatoria",
                 path = state.aseoPhoto,
                 onTakePhoto = {
-                    val incompleta = state.measurements.firstOrNull {
-                        requiereValorNumerico(it.unit) && !esValorNumerico(it.value)
-                    }
-                    if (incompleta == null) {
-                        error = null
-                        openCamera(3, PhotoBus.CATEGORY_ASEO, null, -1, "Aseo")
-                    } else {
-                        error = "Ingrese un valor numérico para ${incompleta.label} antes de continuar."
-                    }
+                    error = null
+                    openCamera(3, PhotoBus.CATEGORY_ASEO, null, -1, "Aseo")
                 },
                 onViewPhoto = { state.aseoPhoto?.let { viewPhotoPath = it } },
                 onRetakePhoto = {
-                    val incompleta = state.measurements.firstOrNull {
-                        requiereValorNumerico(it.unit) && !esValorNumerico(it.value)
-                    }
-                    if (incompleta == null) {
-                        error = null
-                        openCamera(3, PhotoBus.CATEGORY_ASEO, null, -1, "Aseo")
-                    } else {
-                        error = "Ingrese un valor numérico para ${incompleta.label} antes de continuar."
-                    }
+                    error = null
+                    openCamera(3, PhotoBus.CATEGORY_ASEO, null, -1, "Aseo")
                 },
                 onPhotoEdited = { vm.setAseoPhoto(it) },
                 onPhotoDeleted = { vm.setAseoPhoto(null) }
@@ -294,11 +323,9 @@ fun MonofasicoVariablesScreen(
             Spacing16()
             ErrorBanner(error)
         },
-        footer = {
-            PrimaryButton("Siguiente") {
-                val result = vm.validate(3)
-                if (result.valid) onNext() else error = result.message
-            }
+        onNext = {
+            val result = vm.validate(3)
+            if (result.valid) onNext() else error = result.message
         }
     )
 
@@ -310,7 +337,8 @@ fun MonofasicoChecklistScreen(
     vm: MonofasicoViewModel,
     onNext: () -> Unit,
     onBack: () -> Unit,
-    openCamera: OpenCamera
+    openCamera: OpenCamera,
+    onStepSelected: (Int) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
@@ -333,6 +361,7 @@ fun MonofasicoChecklistScreen(
     PhaseScreen(
         step = 4,
         onBack = onBack,
+        onStepSelected = onStepSelected,
         topBarTitle = "Checklist",
         content = {
             SectionTitle("Checklist de inspección")
@@ -374,11 +403,9 @@ fun MonofasicoChecklistScreen(
             Spacing16()
             ErrorBanner(error)
         },
-        footer = {
-            PrimaryButton("Siguiente") {
-                val result = vm.validate(4)
-                if (result.valid) onNext() else error = result.message
-            }
+        onNext = {
+            val result = vm.validate(4)
+            if (result.valid) onNext() else error = result.message
         }
     )
 
@@ -389,13 +416,15 @@ fun MonofasicoChecklistScreen(
 fun MonofasicoObservacionesScreen(
     vm: MonofasicoViewModel,
     onBack: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    onStepSelected: (Int) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
 
     PhaseScreen(
         step = 5,
         onBack = onBack,
+        onStepSelected = onStepSelected,
         topBarTitle = "Observaciones",
         content = {
             SectionTitle("Observaciones")
@@ -414,11 +443,6 @@ fun MonofasicoObservacionesScreen(
                     .map { it.label to it.observation }
             )
         },
-        footer = {
-            PrimaryButton(
-                text = "Continuar a guardar",
-                onClick = onNext
-            )
-        }
+        onNext = onNext
     )
 }

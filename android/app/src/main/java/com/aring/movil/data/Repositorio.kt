@@ -60,16 +60,36 @@ object Repositorio {
     }
 
     suspend fun cargarTecnico(tecnicoId: Int) {
-        val ts = try {
-            ApiService.tareasMias().also { OfflineTaskCache.save(tecnicoId, tareasDesdeJson(it)) }.let(::tareasDesdeJson)
-        } catch (e: Exception) {
-            OfflineTaskCache.load(tecnicoId)?.let(::tareasDesdeJson) ?: throw e
-        }.map { conEstadoLocal(it) }
+        // La pantalla carga la caché antes de llamar aquí. Si falla la API, se propaga
+        // el error para no presentar una caché vacía como si el servidor no tuviera tareas.
+        val respuesta = ApiService.tareasMias(tecnicoId)
+        val tareasServidor = tareasDesdeJson(respuesta)
+        OfflineTaskCache.save(tecnicoId, tareasServidor)
+        val ts = tareasServidor.map(::conEstadoLocal)
         val tecs = runCatching { ApiService.tecnicos().let(::tecnicosDesdeJson) }.getOrDefault(emptyList())
         tareas.clear()
         tareas.addAll(ts)
         tecnicos.clear()
         tecnicos.addAll(tecs)
+    }
+
+    /** Consulta asignaciones nuevas sin sustituir ni refrescar tareas que ya están en el dispositivo. */
+    suspend fun consultarNuevasTareasAsignadas(tecnicoId: Int): Int {
+        val respuesta = ApiService.tareasMias(tecnicoId)
+        val idsLocales = tareas.mapTo(mutableSetOf()) { it.id }
+        val nuevas = tareasDesdeJson(respuesta)
+            .filter { tarea ->
+                tarea.esDeTecnico(tecnicoId) &&
+                    tarea.id !in idsLocales &&
+                    !tarea.estado.equals("Finalizada", ignoreCase = true)
+            }
+            .map(::conEstadoLocal)
+
+        if (nuevas.isNotEmpty()) {
+            tareas.addAll(nuevas)
+            OfflineTaskCache.save(tecnicoId, tareas.toList())
+        }
+        return nuevas.size
     }
 
     suspend fun recargarTecnicos() {
@@ -105,6 +125,7 @@ object Repositorio {
     suspend fun actualizarAyudantes(id: Int, ayudantesIds: List<Int>): Tarea {
         val tarea = tareaDesdeJson(ApiService.actualizarAyudantes(id, ayudantesIds))
         reemplazarTarea(tarea)
+        Prefs.leerTecnico()?.id?.let { tecnicoId -> OfflineTaskCache.save(tecnicoId, tareas.toList()) }
         return tarea
     }
 

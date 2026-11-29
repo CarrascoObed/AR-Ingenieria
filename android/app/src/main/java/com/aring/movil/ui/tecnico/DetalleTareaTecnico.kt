@@ -37,6 +37,7 @@ import com.aring.movil.data.Tarea
 import com.aring.movil.data.Repositorio
 import com.aring.movil.ui.components.BannerError
 import com.aring.movil.ui.components.BtnPrimario
+import com.aring.movil.ui.components.BtnSecundario
 import com.aring.movil.ui.components.HorizontalSeparador
 import com.aring.movil.ui.components.Tarjeta
 import com.aring.movil.ui.theme.TextoGris
@@ -50,6 +51,7 @@ fun DetalleTareaTecnico(
     cierrePendiente: Boolean = false,
     progresoCierre: String = "",
     errorCierre: String? = null,
+    onAdministrarAyudantes: () -> Unit = {},
     onCorregirCierre: () -> Unit = {},
     onIngresar: (Tarea) -> Unit,
 ) {
@@ -126,13 +128,21 @@ fun DetalleTareaTecnico(
             }
             Spacer(Modifier.height(14.dp))
             Tarjeta {
-                Text("Ayudantes de la tarea", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextoGris)
+                Text("Ayudantes de mantención", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextoGris)
                 Spacer(Modifier.height(4.dp))
                 Text(
                     ayudantes.joinToString("\n").ifBlank { "Sin ayudantes asignados" },
                     color = TextoOscuro,
                     fontSize = 14.sp
                 )
+                if (tarea.esCabecera(tecnicoId)) {
+                    Spacer(Modifier.height(10.dp))
+                    BtnSecundario(
+                        texto = "Administrar ayudantes",
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onAdministrarAyudantes
+                    )
+                }
             }
         }
 

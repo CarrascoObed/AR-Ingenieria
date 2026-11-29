@@ -4,7 +4,10 @@ package com.aring.movil.ui.panel.common
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,20 +19,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
@@ -80,6 +87,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -174,7 +182,12 @@ fun PrimaryButton(
 }
 
 @Composable
-fun ProgressStepper(currentStep: Int, labels: List<String>, modifier: Modifier = Modifier) {
+fun ProgressStepper(
+    currentStep: Int,
+    labels: List<String>,
+    modifier: Modifier = Modifier,
+    onStepSelected: ((Int) -> Unit)? = null
+) {
     Column(modifier) {
         Text(
             text = "Paso $currentStep de ${labels.size}",
@@ -197,7 +210,12 @@ fun ProgressStepper(currentStep: Int, labels: List<String>, modifier: Modifier =
                     isDone -> VioletaClaro
                     else -> BordeSuave
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = Modifier.clickable(enabled = onStepSelected != null) {
+                        onStepSelected?.invoke(step)
+                    },
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Box(
                         modifier = Modifier
                             .size(28.dp)
@@ -239,9 +257,12 @@ fun ProgressStepper(currentStep: Int, labels: List<String>, modifier: Modifier =
 fun PhaseScreen(
     step: Int,
     onBack: () -> Unit,
+    onStepSelected: ((Int) -> Unit)? = null,
     topBarTitle: String,
     content: @Composable ColumnScope.() -> Unit,
-    footer: @Composable ColumnScope.() -> Unit = {}
+    onNext: (() -> Unit)? = null,
+    nextEnabled: Boolean = true,
+    nextLoading: Boolean = false
 ) {
     BackHandler(onBack = onBack)
     Scaffold(
@@ -254,21 +275,42 @@ fun PhaseScreen(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver", tint = TextoOscuro)
                     }
                 },
+                actions = {
+                    if (onNext != null) {
+                        IconButton(
+                            onClick = onNext,
+                            enabled = nextEnabled && !nextLoading,
+                            modifier = Modifier
+                                .padding(end = 8.dp)
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (nextEnabled || nextLoading) Violeta else Color.White)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (nextEnabled || nextLoading) Violeta else BordeSuave,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                        ) {
+                            if (nextLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = "Siguiente",
+                                    tint = if (nextEnabled || nextLoading) Color.White else TextoGris,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
             )
         },
-        bottomBar = {
-            Surface(color = Color.White, shadowElevation = 8.dp) {
-                Column(
-                    Modifier
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .padding(16.dp)
-                ) {
-                    footer()
-                }
-            }
-        }
     ) { padding ->
         Column(
             modifier = Modifier
@@ -277,7 +319,7 @@ fun PhaseScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
-            ProgressStepper(step, StepLabels)
+            ProgressStepper(step, StepLabels, onStepSelected = onStepSelected)
             Spacer(Modifier.height(16.dp))
             content()
         }
@@ -293,6 +335,7 @@ fun FormTextField(
     placeholder: String? = null,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.Sentences,
     sugerencias: List<String> = emptyList(),
+    onFocusChange: (Boolean) -> Unit = {},
     onValueChange: (String) -> Unit
 ) {
     if (sugerencias.isNotEmpty()) {
@@ -302,6 +345,7 @@ fun FormTextField(
             value = value,
             sugerencias = sugerencias,
             onValueChange = onValueChange,
+            onFocusChange = onFocusChange,
             modifier = modifier,
             singleLine = true,
             minLines = 1,
@@ -316,7 +360,7 @@ fun FormTextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().onFocusChanged { onFocusChange(it.isFocused) },
         label = { Text(label) },
         placeholder = { if (placeholder != null) Text(placeholder, color = TextoGris) },
         singleLine = true,
@@ -375,22 +419,24 @@ fun ObservacionesSection(
                 color = TextoOscuro,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = { onRemove(index) }) {
-                Icon(Icons.Rounded.Close, contentDescription = "Quitar", modifier = Modifier.size(16.dp), tint = Violeta)
-                Spacer(Modifier.width(4.dp))
-                Text("Quitar", color = Violeta, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(8.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                CampoTextoConSugerencias(
+                    label = null,
+                    placeholder = "Escriba aquí sus observaciones...",
+                    value = texto,
+                    sugerencias = sugerencias,
+                    onValueChange = { onValueChange(index, it) },
+                    minLines = 1,
+                    maxLines = 6
+                )
+            }
+            IconButton(onClick = { onRemove(index) }) {
+                Icon(Icons.Rounded.Delete, contentDescription = "Eliminar observación", tint = RojoError)
             }
         }
-        Spacer(Modifier.height(4.dp))
-        CampoTextoConSugerencias(
-            label = null,
-            placeholder = "Escriba aquí sus observaciones...",
-            value = texto,
-            sugerencias = sugerencias,
-            onValueChange = { onValueChange(index, it) },
-            minLines = 2,
-            maxLines = 4
-        )
         Spacer(Modifier.height(16.dp))
     }
     OutlinedButton(
@@ -413,13 +459,15 @@ private fun CampoTextoConSugerencias(
     value: String,
     sugerencias: List<String>,
     onValueChange: (String) -> Unit,
+    onFocusChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     singleLine: Boolean = false,
     minLines: Int = 2,
     maxLines: Int = 4,
     keyboardOptions: KeyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
 ) {
-    var expanded by remember(sugerencias) { mutableStateOf(sugerencias.isNotEmpty() && value.isBlank()) }
+    var expanded by remember(sugerencias) { mutableStateOf(false) }
+    var permitirEdicion by remember(sugerencias) { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     Column(modifier.fillMaxWidth()) {
@@ -451,6 +499,7 @@ private fun CampoTextoConSugerencias(
                             onClick = {
                                 onValueChange(sugerencia)
                                 expanded = false
+                                permitirEdicion = true
                                 keyboardController?.hide()
                                 focusManager.clearFocus()
                             },
@@ -469,19 +518,6 @@ private fun CampoTextoConSugerencias(
                     }
                 }
             }
-        } else if (sugerencias.isNotEmpty()) {
-            TextButton(
-                onClick = {
-                    keyboardController?.hide()
-                    focusManager.clearFocus()
-                    expanded = true
-                },
-                modifier = Modifier.align(Alignment.End),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-            ) {
-                Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = Violeta)
-                Text("Ver sugerencias", color = Violeta, fontSize = 12.sp)
-            }
         }
         OutlinedTextField(
             value = value,
@@ -491,10 +527,17 @@ private fun CampoTextoConSugerencias(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .onFocusChanged { focus ->
-                    // El foco se reserva para edición manual; el despliegue de sugerencias
-                    // se controla desde el botón para no abrir el teclado accidentalmente.
-                    if (focus.isFocused) expanded = false
+            .onFocusChanged { focus ->
+                if (focus.isFocused && sugerencias.isNotEmpty()) {
+                    if (!permitirEdicion) {
+                        expanded = true
+                        keyboardController?.hide()
+                    } else {
+                        expanded = false
+                        keyboardController?.show()
+                    }
+                }
+                onFocusChange(focus.isFocused)
                 },
             label = { label?.let { Text(it) } },
             placeholder = { Text(placeholder) },
@@ -505,11 +548,10 @@ private fun CampoTextoConSugerencias(
             trailingIcon = if (sugerencias.isNotEmpty()) {
                 {
                     IconButton(onClick = {
-                        if (!expanded) {
-                            keyboardController?.hide()
-                            focusManager.clearFocus()
-                        }
-                        expanded = !expanded
+                        val mostrar = !expanded
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                        expanded = mostrar
                     }) {
                         Icon(
                             Icons.Rounded.ArrowDropDown,
@@ -578,7 +620,7 @@ private fun ComentariosChecklist(
                     val actualizados = comentarios.toMutableList().apply { removeAt(index) }
                     onChange(textoDesdeComentarios(if (actualizados.isEmpty()) listOf("") else actualizados))
                 }) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Eliminar comentario", tint = Violeta)
+                    Icon(Icons.Rounded.Delete, contentDescription = "Eliminar comentario", tint = RojoError)
                 }
             }
         }
@@ -774,9 +816,12 @@ fun PhotoViewerDialog(path: String, onDismiss: () -> Unit) {
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun MeasurementCard(
     label: String,
     unit: String,
+    unitOptions: List<String> = emptyList(),
+    onUnitChange: (String) -> Unit = {},
     value: String,
     onValueChange: (String) -> Unit,
     photoPath: String?,
@@ -787,8 +832,23 @@ fun MeasurementCard(
     onPhotoDeleted: () -> Unit = {},
     showValueInput: Boolean = true,
     showError: Boolean = false,
+    showPhoto: Boolean = true,
+    photoFocusKey: String? = photoPath,
+    valueFocusRequester: FocusRequester? = null,
+    onValueNext: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val valueRequester = valueFocusRequester ?: remember { FocusRequester() }
+    val valueBringIntoViewRequester = remember { BringIntoViewRequester() }
+    var lastPhotoFocusKey by remember { mutableStateOf(photoFocusKey) }
+    LaunchedEffect(photoFocusKey) {
+        if (photoFocusKey != null && photoFocusKey != lastPhotoFocusKey) {
+            valueRequester.requestFocus()
+            kotlinx.coroutines.delay(250)
+            valueBringIntoViewRequester.bringIntoView()
+        }
+        lastPhotoFocusKey = photoFocusKey
+    }
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -807,17 +867,31 @@ fun MeasurementCard(
                     modifier = Modifier.weight(1f)
                 )
             }
+            if (showPhoto) {
+                Spacer(Modifier.height(12.dp))
+                PhotoSection(photoPath, onTakePhoto, onViewPhoto, onRetakePhoto, onPhotoEdited, onPhotoDeleted)
+            }
             if (showValueInput) {
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = value,
                         onValueChange = onValueChange,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(valueRequester)
+                            .bringIntoViewRequester(valueBringIntoViewRequester),
                         placeholder = { Text("0.00") },
                         singleLine = true,
                         isError = showError,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = if (onValueNext != null) ImeAction.Next else ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = { onValueNext?.invoke() },
+                            onDone = { onValueNext?.invoke() }
+                        ),
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Violeta,
@@ -825,22 +899,48 @@ fun MeasurementCard(
                         )
                     )
                     Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = unit,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextoGris,
-                        modifier = Modifier.width(36.dp),
-                        textAlign = TextAlign.Center
-                    )
+                    if (unitOptions.isNotEmpty()) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            unitOptions.chunked(2).forEach { options ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    options.forEach { option ->
+                                        FilterChip(
+                                            selected = unit == option,
+                                            onClick = { onUnitChange(option) },
+                                            label = { Text(option, fontSize = 12.sp) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = Violeta,
+                                                selectedLabelColor = Color.White,
+                                                containerColor = Color(0xFFF1F0F7),
+                                                labelColor = TextoOscuro
+                                            ),
+                                            border = FilterChipDefaults.filterChipBorder(
+                                                enabled = true,
+                                                selected = unit == option,
+                                                borderColor = Color.Transparent,
+                                                selectedBorderColor = Violeta
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = unit,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextoGris,
+                            modifier = Modifier.width(36.dp),
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
                 if (showError) {
                     Spacer(Modifier.height(4.dp))
                     Text("Requerido", color = RojoError, fontSize = 12.sp)
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            PhotoSection(photoPath, onTakePhoto, onViewPhoto, onRetakePhoto, onPhotoEdited, onPhotoDeleted)
         }
     }
 }

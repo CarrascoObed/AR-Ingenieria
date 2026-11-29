@@ -27,6 +27,9 @@ services:
       DB_NAME: aring
       DB_USER: aring
       DB_PASSWORD: aring123
+      REPORTS_STORAGE_PATH: /var/lib/aring/informes-ar-ingenieria
+    volumes:
+      - ./informes-ar-ingenieria:/var/lib/aring/informes-ar-ingenieria
     ports:
       - "8080:8080"
     depends_on:

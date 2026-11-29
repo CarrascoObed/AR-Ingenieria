@@ -8,14 +8,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,7 +40,6 @@ import com.aring.movil.ui.components.BtnPrimario
 import com.aring.movil.ui.components.BtnSecundario
 import com.aring.movil.ui.components.CampoSelect
 import com.aring.movil.ui.components.SeccionFormulario
-import com.aring.movil.ui.components.Tarjeta
 import com.aring.movil.ui.theme.TextoGris
 import com.aring.movil.ui.theme.TextoOscuro
 import com.aring.movil.ui.theme.VioletaOscuro
@@ -116,7 +116,7 @@ fun AdministrarAyudantesScreen(
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            "Puedes agregar o quitar hasta cinco ayudantes mientras la tarea siga en proceso.",
+            "Puedes agregar o quitar hasta cinco ayudantes mientras la tarea esté abierta. Se registran para aparecer en el informe; no habilita la edición de la tarea por otros técnicos.",
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
             color = TextoGris,
@@ -124,7 +124,7 @@ fun AdministrarAyudantesScreen(
         )
         Spacer(Modifier.height(18.dp))
 
-        SeccionFormulario("Ayudantes asignados a la tarea") {
+        SeccionFormulario("Ayudantes de mantención") {
             if (cargandoTecnicos) {
                 Text("Cargando técnicos del sistema…", color = TextoGris, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))
@@ -152,8 +152,16 @@ fun AdministrarAyudantesScreen(
                             onSeleccionar = { ayudantes[indice] = it }
                         )
                     }
-                    IconButton(onClick = { ayudantes.removeAt(indice) }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Quitar ayudante", tint = TextoGris)
+                    IconButton(
+                        onClick = { ayudantes.removeAt(indice) },
+                        modifier = Modifier.padding(top = 22.dp).size(44.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Delete,
+                            contentDescription = "Eliminar ayudante",
+                            tint = com.aring.movil.ui.theme.RojoError,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -170,15 +178,6 @@ fun AdministrarAyudantesScreen(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
-        Tarjeta {
-            Text(
-                "Los cambios se guardarán en el servidor y los ayudantes agregados recibirán una notificación. " +
-                    "Requiere conexión a internet. Al cerrar la tarea ya no se podrán modificar.",
-                color = TextoGris,
-                fontSize = 13.sp
-            )
-        }
         Spacer(Modifier.height(16.dp))
 
         if (error.isNotBlank()) {
@@ -187,7 +186,7 @@ fun AdministrarAyudantesScreen(
         }
 
         BtnPrimario(
-            texto = "Guardar ayudantes",
+            texto = "Guardar cambios",
             modifier = Modifier.fillMaxWidth(),
             cargando = guardando
         ) {

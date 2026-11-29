@@ -29,7 +29,7 @@ data class ValidationResult(val valid: Boolean, val message: String? = null) {
 }
 
 fun requiereValorNumerico(unit: String): Boolean =
-    unit.trim().lowercase() in setOf("amp", "mamp", "v", "volt", "volts")
+    unit.trim().lowercase() in setOf("amp", "ma", "mamp", "v", "volt", "volts")
 
 fun esValorNumerico(value: String): Boolean =
     value.trim().replace(',', '.').toBigDecimalOrNull() != null
