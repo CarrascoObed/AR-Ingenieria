@@ -41,8 +41,12 @@ public class RevisionInforme {
     @Column(name = "filas_json", nullable = false, columnDefinition = "text")
     private String filasJson = "[]";
 
+    // Se conserva para leer/migrar informes definitivos creados antes del guardado en disco.
     @Column(name = "informe_final", columnDefinition = "bytea")
     private byte[] informeFinal;
+
+    @Column(name = "ruta_archivo", length = 1000)
+    private String rutaArchivo;
 
     @Column(name = "actualizado_en", nullable = false)
     private Instant actualizadoEn = Instant.now();
