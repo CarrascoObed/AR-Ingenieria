@@ -236,7 +236,9 @@ export default function Documentos() {
 
   const cargarVistaPrevia = async (tareaId) => {
     const res = await api.get(`/documentos/tareas/${tareaId}/revision/vista-previa.pdf`, {
+      params: { _preview: Date.now() },
       responseType: 'blob',
+      headers: { 'Cache-Control': 'no-cache' },
     });
     const url = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
     setVistaPreviaUrl((anterior) => {

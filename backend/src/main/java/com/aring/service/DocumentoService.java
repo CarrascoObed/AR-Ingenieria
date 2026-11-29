@@ -644,7 +644,9 @@ public class DocumentoService {
         agregarIndice(document);
         agregarContenidoGeneral(document, tarea);
 
-        tituloSeccion(document, "3.3 Pautas de revisión para tableros", true);
+        // Deja que Word/LibreOffice continúe en el espacio disponible. Forzar
+        // una página aquí puede dejar una sola línea de la sección anterior aislada.
+        tituloSeccion(document, "3.3 Pautas de revisión para tableros");
         for (int indice = 0; indice < informes.size(); indice++) {
             agregarSeccionTablero(document, tarea, informes.get(indice), indice + 1);
         }
