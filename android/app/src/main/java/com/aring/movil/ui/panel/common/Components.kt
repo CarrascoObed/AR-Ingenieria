@@ -5,6 +5,7 @@ package com.aring.movil.ui.panel.common
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -277,6 +278,11 @@ fun PhaseScreen(
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(if (nextEnabled || nextLoading) Violeta else Color.White)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (nextEnabled || nextLoading) Violeta else BordeSuave,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
                         ) {
                             if (nextLoading) {
                                 CircularProgressIndicator(
@@ -406,22 +412,24 @@ fun ObservacionesSection(
                 color = TextoOscuro,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = { onRemove(index) }) {
-                Icon(Icons.Rounded.Close, contentDescription = "Quitar", modifier = Modifier.size(16.dp), tint = Violeta)
-                Spacer(Modifier.width(4.dp))
-                Text("Quitar", color = Violeta, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(8.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                CampoTextoConSugerencias(
+                    label = null,
+                    placeholder = "Escriba aquí sus observaciones...",
+                    value = texto,
+                    sugerencias = sugerencias,
+                    onValueChange = { onValueChange(index, it) },
+                    minLines = 1,
+                    maxLines = 6
+                )
+            }
+            IconButton(onClick = { onRemove(index) }) {
+                Icon(Icons.Rounded.Delete, contentDescription = "Eliminar observación", tint = RojoError)
             }
         }
-        Spacer(Modifier.height(4.dp))
-        CampoTextoConSugerencias(
-            label = null,
-            placeholder = "Escriba aquí sus observaciones...",
-            value = texto,
-            sugerencias = sugerencias,
-            onValueChange = { onValueChange(index, it) },
-            minLines = 2,
-            maxLines = 4
-        )
         Spacer(Modifier.height(16.dp))
     }
     OutlinedButton(
@@ -452,6 +460,7 @@ private fun CampoTextoConSugerencias(
     keyboardOptions: KeyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
 ) {
     var expanded by remember(sugerencias) { mutableStateOf(false) }
+    var permitirEdicion by remember(sugerencias) { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     Column(modifier.fillMaxWidth()) {
@@ -483,6 +492,7 @@ private fun CampoTextoConSugerencias(
                             onClick = {
                                 onValueChange(sugerencia)
                                 expanded = false
+                                permitirEdicion = true
                                 keyboardController?.hide()
                                 focusManager.clearFocus()
                             },
@@ -510,11 +520,17 @@ private fun CampoTextoConSugerencias(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .onFocusChanged { focus ->
-                    // El foco se reserva para edición manual; el despliegue de sugerencias
-                    // se controla desde el botón para no abrir el teclado accidentalmente.
-                    if (focus.isFocused) expanded = false
-                    onFocusChange(focus.isFocused)
+            .onFocusChanged { focus ->
+                if (focus.isFocused && sugerencias.isNotEmpty()) {
+                    if (!permitirEdicion) {
+                        expanded = true
+                        keyboardController?.hide()
+                    } else {
+                        expanded = false
+                        keyboardController?.show()
+                    }
+                }
+                onFocusChange(focus.isFocused)
                 },
             label = { label?.let { Text(it) } },
             placeholder = { Text(placeholder) },
@@ -525,11 +541,10 @@ private fun CampoTextoConSugerencias(
             trailingIcon = if (sugerencias.isNotEmpty()) {
                 {
                     IconButton(onClick = {
-                        if (!expanded) {
-                            keyboardController?.hide()
-                            focusManager.clearFocus()
-                        }
-                        expanded = !expanded
+                        val mostrar = !expanded
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                        expanded = mostrar
                     }) {
                         Icon(
                             Icons.Rounded.ArrowDropDown,

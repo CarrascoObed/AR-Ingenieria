@@ -348,6 +348,7 @@ object TableroDraftStore {
         o.put("previousPhotos", fotosJson(st.previousPhotos))
         o.put("mediciones", medicionesJson(st.measurements.map { MeasurementDraft(it.variableId, it.value, it.photoPath, it.unit) }))
         o.put("measurementEvidenceMode", st.measurementEvidenceMode.name)
+        o.put("measurementGroupModes", JSONObject(st.measurementGroupModes.mapValues { it.value.name }))
         o.put("measurementGroupPhotos", JSONObject(st.measurementGroupPhotos))
         o.put("checklistSchemaVersion", 3)
         o.put("checklist", checklistJson(st.checklist.map { ChecklistDraft(it.itemId, it.status, it.photoPaths, it.observation) }))
@@ -431,6 +432,14 @@ object TableroDraftStore {
                 (idsChecklistTrifasicoAnterior[old.id] ?: old.id) to old
             }
         } else checklistGuardado
+        val modoAnterior = runCatching {
+            MeasurementEvidenceMode.valueOf(o.optString("measurementEvidenceMode", MeasurementEvidenceMode.INDIVIDUAL.name))
+        }.getOrDefault(MeasurementEvidenceMode.INDIVIDUAL)
+        val modosGuardados = o.optJSONObject("measurementGroupModes")
+        val modosPorGrupo = TrifasicoMeasurementGroups.all.associate { group ->
+            val guardado = modosGuardados?.optString(group.id).orEmpty()
+            group.id to (runCatching { MeasurementEvidenceMode.valueOf(guardado) }.getOrNull() ?: modoAnterior)
+        }
         return base.copy(
             registration = base.registration.copy(
                 descripcion = o.optString("descripcion"),
@@ -443,9 +452,8 @@ object TableroDraftStore {
                 val d = mediciones[m.variableId]
                 m.copy(value = d?.value ?: "", photoPath = d?.path, unit = d?.unit ?: m.unit)
             },
-            measurementEvidenceMode = runCatching {
-                MeasurementEvidenceMode.valueOf(o.optString("measurementEvidenceMode", MeasurementEvidenceMode.INDIVIDUAL.name))
-            }.getOrDefault(MeasurementEvidenceMode.INDIVIDUAL),
+            measurementEvidenceMode = modoAnterior,
+            measurementGroupModes = modosPorGrupo,
             measurementGroupPhotos = o.optJSONObject("measurementGroupPhotos")?.let { fotos ->
                 TrifasicoMeasurementGroups.all.mapNotNull { group ->
                     fotos.optString(group.id).takeIf { it.isNotBlank() }?.let { group.id to it }

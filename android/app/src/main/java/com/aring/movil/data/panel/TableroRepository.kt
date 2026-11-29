@@ -67,7 +67,8 @@ object TableroRepository {
             o.put("unit", m.unit)
             o.put("valor", m.value)
             val group = TrifasicoMeasurementGroups.groupFor(m.variableId)
-            val path = if (state.measurementEvidenceMode == MeasurementEvidenceMode.GRUPAL && group != null) {
+            val mode = group?.let { state.measurementGroupModes[it.id] ?: state.measurementEvidenceMode }
+            val path = if (mode == MeasurementEvidenceMode.GRUPAL && group != null) {
                 state.measurementGroupPhotos[group.id]
             } else m.photoPath
             ApiService.fotoBase64(path)?.let { o.put("fotoBase64", it) }

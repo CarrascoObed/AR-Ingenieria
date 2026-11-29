@@ -1,5 +1,8 @@
 package com.aring.movil.ui.panel.monofasico
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -16,10 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import java.util.Locale
+import kotlinx.coroutines.delay
 import com.aring.movil.camera.OpenCamera
 import com.aring.movil.camera.PhotoBus
-import com.aring.movil.data.panel.esValorNumerico
-import com.aring.movil.data.panel.requiereValorNumerico
 import com.aring.movil.data.panel.ChecklistCommentSuggestions
 import com.aring.movil.data.panel.MonofasicoChecklistSuggestions
 import com.aring.movil.data.panel.TableroDraftStore
@@ -129,6 +131,7 @@ fun MonofasicoRegistroScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MonofasicoEvidenciasPreviasScreen(
     vm: MonofasicoViewModel,
@@ -140,6 +143,15 @@ fun MonofasicoEvidenciasPreviasScreen(
     val state by vm.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
     var viewPhotoPath by remember { mutableStateOf<String?>(null) }
+    val agregarFotoRequester = remember { BringIntoViewRequester() }
+    val fotosTomadas = state.previousPhotos.count { it.path != null }
+
+    LaunchedEffect(fotosTomadas) {
+        if (fotosTomadas > 0) {
+            delay(120)
+            agregarFotoRequester.bringIntoView()
+        }
+    }
 
     CollectPhotoResult { res ->
         if (res.request.category == PhotoBus.CATEGORY_PREVIOUS) {
@@ -175,7 +187,7 @@ fun MonofasicoEvidenciasPreviasScreen(
                 )
                 Spacing12()
             }
-            PrimaryButton("Agregar foto") {
+            PrimaryButton("Agregar foto", modifier = Modifier.bringIntoViewRequester(agregarFotoRequester)) {
                 val nextIndex = (state.previousPhotos.maxOfOrNull { it.index } ?: 0) + 1
                 openCamera(2, PhotoBus.CATEGORY_PREVIOUS, null, nextIndex, "Evidencia previa $nextIndex")
             }
@@ -231,25 +243,13 @@ fun MonofasicoVariablesScreen(
                     onValueChange = { vm.setMeasurementValue(measurement.variableId, it) },
                     photoPath = measurement.photoPath,
                     onTakePhoto = {
-                        val incompleta = state.measurements.takeWhile { it.variableId != measurement.variableId }
-                            .firstOrNull { requiereValorNumerico(it.unit) && !esValorNumerico(it.value) }
-                        if (incompleta == null) {
-                            error = null
-                            openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, measurement.variableId, -1, measurement.label)
-                        } else {
-                            error = "Ingrese un valor numérico para ${incompleta.label} antes de tomar la siguiente foto."
-                        }
+                        error = null
+                        openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, measurement.variableId, -1, measurement.label)
                     },
                     onViewPhoto = { measurement.photoPath?.let { viewPhotoPath = it } },
                     onRetakePhoto = {
-                        val incompleta = state.measurements.takeWhile { it.variableId != measurement.variableId }
-                            .firstOrNull { requiereValorNumerico(it.unit) && !esValorNumerico(it.value) }
-                        if (incompleta == null) {
-                            error = null
-                            openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, measurement.variableId, -1, measurement.label)
-                        } else {
-                            error = "Ingrese un valor numérico para ${incompleta.label} antes de tomar la siguiente foto."
-                        }
+                        error = null
+                        openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, measurement.variableId, -1, measurement.label)
                     },
                     onPhotoEdited = { nuevaRuta ->
                         vm.setMeasurementPhoto(measurement.variableId, nuevaRuta)
@@ -264,27 +264,13 @@ fun MonofasicoVariablesScreen(
                 subtitle = "Obligatoria",
                 path = state.reaprietePhoto,
                 onTakePhoto = {
-                    val incompleta = state.measurements.firstOrNull {
-                        requiereValorNumerico(it.unit) && !esValorNumerico(it.value)
-                    }
-                    if (incompleta == null) {
-                        error = null
-                        openCamera(3, PhotoBus.CATEGORY_REAPRIETE, null, -1, "Reapriete")
-                    } else {
-                        error = "Ingrese un valor numérico para ${incompleta.label} antes de continuar."
-                    }
+                    error = null
+                    openCamera(3, PhotoBus.CATEGORY_REAPRIETE, null, -1, "Reapriete")
                 },
                 onViewPhoto = { state.reaprietePhoto?.let { viewPhotoPath = it } },
                 onRetakePhoto = {
-                    val incompleta = state.measurements.firstOrNull {
-                        requiereValorNumerico(it.unit) && !esValorNumerico(it.value)
-                    }
-                    if (incompleta == null) {
-                        error = null
-                        openCamera(3, PhotoBus.CATEGORY_REAPRIETE, null, -1, "Reapriete")
-                    } else {
-                        error = "Ingrese un valor numérico para ${incompleta.label} antes de continuar."
-                    }
+                    error = null
+                    openCamera(3, PhotoBus.CATEGORY_REAPRIETE, null, -1, "Reapriete")
                 },
                 onPhotoEdited = { vm.setReaprietePhoto(it) },
                 onPhotoDeleted = { vm.setReaprietePhoto(null) }
@@ -295,27 +281,13 @@ fun MonofasicoVariablesScreen(
                 subtitle = "Obligatoria",
                 path = state.aseoPhoto,
                 onTakePhoto = {
-                    val incompleta = state.measurements.firstOrNull {
-                        requiereValorNumerico(it.unit) && !esValorNumerico(it.value)
-                    }
-                    if (incompleta == null) {
-                        error = null
-                        openCamera(3, PhotoBus.CATEGORY_ASEO, null, -1, "Aseo")
-                    } else {
-                        error = "Ingrese un valor numérico para ${incompleta.label} antes de continuar."
-                    }
+                    error = null
+                    openCamera(3, PhotoBus.CATEGORY_ASEO, null, -1, "Aseo")
                 },
                 onViewPhoto = { state.aseoPhoto?.let { viewPhotoPath = it } },
                 onRetakePhoto = {
-                    val incompleta = state.measurements.firstOrNull {
-                        requiereValorNumerico(it.unit) && !esValorNumerico(it.value)
-                    }
-                    if (incompleta == null) {
-                        error = null
-                        openCamera(3, PhotoBus.CATEGORY_ASEO, null, -1, "Aseo")
-                    } else {
-                        error = "Ingrese un valor numérico para ${incompleta.label} antes de continuar."
-                    }
+                    error = null
+                    openCamera(3, PhotoBus.CATEGORY_ASEO, null, -1, "Aseo")
                 },
                 onPhotoEdited = { vm.setAseoPhoto(it) },
                 onPhotoDeleted = { vm.setAseoPhoto(null) }

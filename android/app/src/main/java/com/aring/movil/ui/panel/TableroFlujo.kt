@@ -105,7 +105,7 @@ private fun cambiosTrifasico(actual: TrifasicoState, original: TrifasicoState): 
     if (actual.previousPhotos != original.previousPhotos) add("Evidencias fotográficas previas")
     if (actual.reaprietePhoto != original.reaprietePhoto) add("Foto de reapriete")
     if (actual.aseoPhoto != original.aseoPhoto) add("Foto de aseo")
-    if (actual.measurementEvidenceMode != original.measurementEvidenceMode) add("Modo de evidencias de mediciones")
+    if (actual.measurementEvidenceMode != original.measurementEvidenceMode || actual.measurementGroupModes != original.measurementGroupModes) add("Modo de evidencias de mediciones")
     actual.measurements.forEach { measurement ->
         if (measurement != original.measurements.firstOrNull { it.variableId == measurement.variableId }) add(measurement.label)
     }

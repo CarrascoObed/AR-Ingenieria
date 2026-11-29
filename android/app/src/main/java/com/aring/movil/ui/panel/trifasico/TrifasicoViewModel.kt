@@ -5,6 +5,7 @@ import com.aring.movil.data.panel.TableroDraftStore
 import com.aring.movil.data.panel.PhotoSlot
 import com.aring.movil.data.panel.TrifasicoState
 import com.aring.movil.data.panel.MeasurementEvidenceMode
+import com.aring.movil.data.panel.TrifasicoMeasurementGroups
 import com.aring.movil.data.panel.TrifasicoValidation
 import com.aring.movil.data.panel.ValidationResult
 import com.aring.movil.data.TableroExistente
@@ -114,7 +115,15 @@ class TrifasicoViewModel(private val tareaId: Int, private val inspectionId: Str
         }
 
     fun setMeasurementEvidenceMode(mode: MeasurementEvidenceMode) =
-        cambiar { it.copy(measurementEvidenceMode = mode) }
+        cambiar { st ->
+            st.copy(
+                measurementEvidenceMode = mode,
+                measurementGroupModes = TrifasicoMeasurementGroups.all.associate { it.id to mode }
+            )
+        }
+
+    fun setMeasurementGroupMode(groupId: String, mode: MeasurementEvidenceMode) =
+        cambiar { st -> st.copy(measurementGroupModes = st.measurementGroupModes + (groupId to mode)) }
 
     fun setMeasurementGroupPhoto(groupId: String, path: String?) =
         cambiar { st ->

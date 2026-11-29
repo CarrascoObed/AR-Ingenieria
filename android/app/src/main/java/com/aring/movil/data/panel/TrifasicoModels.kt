@@ -52,6 +52,8 @@ data class TrifasicoState(
     val measurements: List<TrifasicoMeasurement> = TrifasicoConfig.variables
         .map { TrifasicoMeasurement(it.id, it.label, it.unit) },
     val measurementEvidenceMode: MeasurementEvidenceMode = MeasurementEvidenceMode.INDIVIDUAL,
+    val measurementGroupModes: Map<String, MeasurementEvidenceMode> = TrifasicoMeasurementGroups.all
+        .associate { it.id to MeasurementEvidenceMode.INDIVIDUAL },
     val measurementGroupPhotos: Map<String, String> = emptyMap(),
     val reaprietePhoto: String? = null,
     val aseoPhoto: String? = null,

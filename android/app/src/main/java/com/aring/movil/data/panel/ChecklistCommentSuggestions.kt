@@ -389,14 +389,16 @@ object ChecklistCommentSuggestions {
         "Shaft eléctrico",
         "Lavandería",
         "Cowork",
-        "Gimnasio"
+        "Gimnasio",
+        "Otros"
     )
 
     val observacionesGenerales = listOf(
         "Falta señal de riesgo eléctrico.",
         "Faltan (N°) separadores de fases.",
-        "Faltan (N°) falsos polos."
+        "Faltan (N°) falsos polos.",
+        "Otros"
     )
 
-    fun paraItem(itemId: String): List<String> = porItem[itemId].orEmpty()
+    fun paraItem(itemId: String): List<String> = porItem[itemId].orEmpty() + "Otros"
 }
