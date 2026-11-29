@@ -660,7 +660,7 @@ public class DocumentoService {
         agregarRespaldoTermografia(document, informes);
 
         tituloSeccion(document, "6. Resumen de mantenimiento y observaciones.");
-        agregarResumenMantenimiento(document, informes, filasValorizacion);
+        agregarResumenMantenimiento(document, filasValorizacion);
 
         tituloSeccion(document, "7. Agradecimientos.");
         parrafoCuerpo(document,
@@ -1302,20 +1302,6 @@ public class DocumentoService {
         }
     }
 
-    private String nombreTablero(InformeTablero informe) {
-        List<String> partes = new ArrayList<>();
-        if (!texto(informe.getDescripcion()).isBlank()) {
-            partes.add(texto(informe.getDescripcion()));
-        }
-        if (!texto(informe.getUbicacion()).isBlank()) {
-            partes.add(texto(informe.getUbicacion()));
-        }
-        if (!texto(informe.getNivel()).isBlank()) {
-            partes.add("Piso " + texto(informe.getNivel()));
-        }
-        return partes.isEmpty() ? "Tablero" : String.join(" - ", partes);
-    }
-
     private String capitalizar(String valor) {
         if (valor == null || valor.isBlank()) {
             return valor;
@@ -1474,36 +1460,49 @@ public class DocumentoService {
                 || "Termografía".equalsIgnoreCase(texto(item.getLabel()));
     }
 
-    private void agregarResumenMantenimiento(XWPFDocument document, List<InformeTablero> informes,
+    private void agregarResumenMantenimiento(XWPFDocument document,
                                               List<FilaValorizacionDto> filasValorizacion) {
         parrafoCuerpo(document,
                 "Se realiza el procedimiento estándar para mantenimiento preventivo de tableros: limpieza, "
                         + "inspección visual, medición de parámetros eléctricos y termografía.");
 
-        List<String> observaciones = new ArrayList<>();
-        for (InformeTablero informe : informes) {
-            String nombreTablero = nombreTablero(informe);
-            List<ObservacionTablero> delTablero = new ArrayList<>(informe.getObservaciones());
-            delTablero.sort(Comparator.comparingInt(ObservacionTablero::getOrden));
-            for (ObservacionTablero observacion : delTablero) {
-                observaciones.add(nombreTablero + " - " + texto(observacion.getTexto()));
-            }
-        }
         if (filasValorizacion != null) {
             parrafoCuerpo(document, "Se detectan las siguientes observaciones durante el mantenimiento:");
             agregarTablaValorizacionResumen(document, filasValorizacion);
-        } else if (observaciones.isEmpty()) {
-            parrafoCuerpo(document,
-                    "No se detectan observaciones de operatividad a la fecha en los tableros revisados.");
         } else {
-            parrafoCuerpo(document, "Se detectan las siguientes observaciones durante el mantenimiento:");
-            for (String observacion : observaciones) {
-                parrafoLista(document, observacion);
-            }
+            agregarAvisoValorizacionPendiente(document);
         }
 
         parrafoCuerpo(document,
                 "Se sugiere cambio de componentes una vez se detecte falla, para evitar problemas acumulados en el tiempo.");
+    }
+
+    private void agregarAvisoValorizacionPendiente(XWPFDocument document) {
+        XWPFTable aviso = document.createTable(1, 1);
+        aviso.setWidth("100%");
+        aviso.setTableAlignment(TableRowAlign.CENTER);
+        CTTblPr propiedades = aviso.getCTTbl().getTblPr();
+        propiedades.addNewTblLayout().setType(STTblLayoutType.FIXED);
+        CTTblBorders bordes = propiedades.addNewTblBorders();
+        for (CTBorder borde : List.of(bordes.addNewTop(), bordes.addNewLeft(), bordes.addNewBottom(),
+                bordes.addNewRight())) {
+            borde.setVal(STBorder.SINGLE);
+            borde.setSz(BigInteger.valueOf(8));
+            borde.setColor("D8C8F5");
+        }
+        XWPFTableCell celda = aviso.getRow(0).getCell(0);
+        celda.setWidth("10800");
+        sombrearCelda(celda, "F3EDFF");
+        XWPFParagraph parrafo = celda.getParagraphs().get(0);
+        parrafo.setAlignment(ParagraphAlignment.CENTER);
+        parrafo.setSpacingBefore(240);
+        parrafo.setSpacingAfter(240);
+        XWPFRun run = parrafo.createRun();
+        run.setText("A la espera de valorización");
+        run.setBold(true);
+        run.setFontFamily("Arial");
+        run.setFontSize(20);
+        run.setColor("4B2495");
     }
 
     private void agregarTablaValorizacionResumen(XWPFDocument document, List<FilaValorizacionDto> filas) {
@@ -1511,15 +1510,36 @@ public class DocumentoService {
             parrafoCuerpo(document, "No se incluyeron observaciones valorizadas.");
             return;
         }
-        String[] titulos = {"Piso", "Ubicación", "Descripción", "Tipo", "Tamaño", "Observaciones",
-                "Criticidad", "Valor reparación"};
-        String[] anchos = {"650", "1200", "1900", "850", "800", "2500", "1000", "900"};
-        XWPFTable tabla = document.createTable(filas.size() + 1, titulos.length);
+        String[] titulos = {"Piso", "Ubicación", "Descripción", "Tipo de tablero", "Tamaño tablero",
+                "Observaciones", "Nivel de criticidad", "Valor reparación"};
+        String[] anchos = {"600", "1200", "1800", "900", "850", "2700", "1450", "1300"};
+        XWPFTable tabla = document.createTable(filas.size() + 2, titulos.length);
         tabla.setWidth("100%");
         tabla.setTableAlignment(TableRowAlign.LEFT);
+        CTTblPr propiedades = tabla.getCTTbl().getTblPr();
+        propiedades.addNewTblLayout().setType(STTblLayoutType.FIXED);
+        CTTblCellMar margenes = propiedades.addNewTblCellMar();
+        margenes.addNewTop().setW(BigInteger.valueOf(35));
+        margenes.addNewBottom().setW(BigInteger.valueOf(35));
+        margenes.addNewLeft().setW(BigInteger.valueOf(45));
+        margenes.addNewRight().setW(BigInteger.valueOf(45));
+        CTTblBorders bordes = propiedades.addNewTblBorders();
+        for (CTBorder borde : List.of(bordes.addNewTop(), bordes.addNewLeft(), bordes.addNewBottom(),
+                bordes.addNewRight(), bordes.addNewInsideH(), bordes.addNewInsideV())) {
+            borde.setVal(STBorder.SINGLE);
+            borde.setSz(BigInteger.valueOf(4));
+            borde.setColor("AAB6CC");
+        }
+
+        XWPFTableRow titulo = tabla.getRow(0);
+        combinarCeldasHorizontales(titulo, 0, titulos.length);
+        configurarCeldaTablaCompacta(titulo.getCell(0), "Rendición de servicios", "101090", "FFFFFF",
+                true, true, "10800", 10);
+
+        XWPFTableRow encabezados = tabla.getRow(1);
         for (int col = 0; col < titulos.length; col++) {
-            configurarCeldaTablaCompacta(tabla.getRow(0).getCell(col), titulos[col], "4B2495", "FFFFFF",
-                    true, false, anchos[col], 8);
+            configurarCeldaTablaCompacta(encabezados.getCell(col), titulos[col], "DCE5F5", "101090",
+                    true, true, anchos[col], 7);
         }
         for (int index = 0; index < filas.size(); index++) {
             FilaValorizacionDto fila = filas.get(index);
@@ -1531,12 +1551,20 @@ public class DocumentoService {
             };
             String[] valores = {fila.piso(), fila.ubicacion(), fila.descripcion(), fila.tipoTablero(),
                     fila.tamanioTablero(), fila.observacion(), etiquetaCriticidad(fila.criticidad()),
-                    fila.valorReparacion()};
+                    valorConSignoPeso(fila.valorReparacion())};
+            XWPFTableRow filaTabla = tabla.getRow(index + 2);
+            filaTabla.getCtRow().addNewTrPr().addNewCantSplit();
             for (int col = 0; col < valores.length; col++) {
-                configurarCeldaTablaCompacta(tabla.getRow(index + 1).getCell(col), valores[col], fondo,
-                        "333333", false, false, anchos[col], 8);
+                configurarCeldaTablaCompacta(filaTabla.getCell(col), valores[col], fondo,
+                        "333333", false, col == 0 || col == 6 || col == 7, anchos[col], 7);
             }
         }
+    }
+
+    private String valorConSignoPeso(String valor) {
+        String normalizado = texto(valor).trim();
+        if (normalizado.isBlank() || normalizado.startsWith("$")) return normalizado;
+        return "$ " + normalizado;
     }
 
     private String etiquetaCriticidad(String criticidad) {
@@ -1843,16 +1871,6 @@ public class DocumentoService {
         parrafo.setSpacingAfter(0);
         XWPFRun run = parrafo.createRun();
         run.setText(texto);
-        run.setFontFamily("Arial");
-        run.setFontSize(12);
-    }
-
-    private void parrafoLista(XWPFDocument document, String texto) {
-        XWPFParagraph parrafo = document.createParagraph();
-        parrafo.setSpacingAfter(40);
-        parrafo.setIndentationLeft(360);
-        XWPFRun run = parrafo.createRun();
-        run.setText("• " + texto(texto));
         run.setFontFamily("Arial");
         run.setFontSize(12);
     }
