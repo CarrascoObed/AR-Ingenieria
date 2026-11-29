@@ -23,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ElectricalServices
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material3.Icon
@@ -125,12 +124,13 @@ fun TableroSeleccion(
     BackHandler(onBack = onVolver)
     var tableroAEliminarId by rememberSaveable(tarea.id) { mutableStateOf<String?>(null) }
     var idsEliminados by rememberSaveable(tarea.id) { mutableStateOf("|") }
+    val claveTablero: (TableroDraftStore.Borrador) -> String = { "${it.tipo}|${it.id}" }
     val ordenadosPorCreacion = borradores.sortedWith(compareBy<TableroDraftStore.Borrador>(
         { it.fechaCreacion.takeIf { fecha -> fecha > 0 } ?: it.fechaFinalizacion.takeIf { fecha -> fecha > 0 } ?: Long.MAX_VALUE },
         { it.id }
     ))
-    val numeroPorId = ordenadosPorCreacion.mapIndexed { index, tablero -> tablero.id to index + 1 }.toMap()
-    val tablerosVisibles = ordenadosPorCreacion.filterNot { "|${it.id}|" in idsEliminados }
+    val numeroPorId = ordenadosPorCreacion.mapIndexed { index, tablero -> claveTablero(tablero) to index + 1 }.toMap()
+    val tablerosVisibles = ordenadosPorCreacion.filterNot { "|${claveTablero(it)}|" in idsEliminados }
 
     LaunchedEffect(tarea.id, borradores.map { it.id }) {
         // Al abrir o volver a esta pantalla, deja a la vista el final de la lista
@@ -178,20 +178,17 @@ fun TableroSeleccion(
             Text("Tableros creados", fontWeight = FontWeight.Bold, color = TextoOscuro, fontSize = 16.sp)
             Spacer(Modifier.height(8.dp))
             tablerosVisibles.forEach { b ->
-                val numeroCreacion = numeroPorId[b.id] ?: 1
+                val clave = claveTablero(b)
+                val numeroCreacion = numeroPorId[clave] ?: 1
                 Tarjeta(
-                    fondo = when {
-                        b.duplicado -> Color(0xFFFFF7E6)
-                        !b.terminado -> Color(0xFFF2F6FF)
-                        else -> Color.White
-                    },
-                    borde = if (b.duplicado) Color(0xFFF0B44C) else Color(0xFFE3E1EA)
+                    fondo = Color.White,
+                    borde = Color(0xFFE3E1EA)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
+                        modifier = Modifier.fillMaxWidth().clickable { onEditar(b) }.padding(start = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(Modifier.weight(1f).clickable { onEditar(b) }.padding(vertical = 4.dp)) {
+                        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
                             if (!b.terminado) {
                                 Text("BORRADOR LOCAL", color = Color(0xFF355B91), fontWeight = FontWeight.Bold, fontSize = 10.sp)
                                 Spacer(Modifier.height(3.dp))
@@ -222,11 +219,8 @@ fun TableroSeleccion(
                                 fontSize = 12.sp
                             )
                         }
-                        IconButton(onClick = { onEditar(b) }) {
-                            Icon(Icons.Rounded.Edit, contentDescription = "Modificar tablero", tint = Violeta)
-                        }
                         if (b.terminado) {
-                            IconButton(onClick = { tableroAEliminarId = b.id }) {
+                            IconButton(onClick = { tableroAEliminarId = clave }) {
                                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar tablero", tint = androidx.compose.ui.graphics.Color(0xFFC62828))
                             }
                         }
@@ -317,14 +311,14 @@ fun TableroSeleccion(
         }
     }
 
-    borradores.firstOrNull { it.id == tableroAEliminarId && it.terminado }?.let { tablero ->
+    borradores.firstOrNull { claveTablero(it) == tableroAEliminarId && it.terminado }?.let { tablero ->
         ConfirmarDialog(
             titulo = "Eliminar tablero",
             mensaje = "¿Eliminar este tablero realizado? No se incluirá en el informe al cerrar la tarea.",
             confirmarTexto = "Eliminar",
             onConfirmar = {
                 onEliminar(tablero)
-                idsEliminados += "${tablero.id}|"
+                idsEliminados += "${claveTablero(tablero)}|"
                 tableroAEliminarId = null
             },
             onCancelar = { tableroAEliminarId = null }
