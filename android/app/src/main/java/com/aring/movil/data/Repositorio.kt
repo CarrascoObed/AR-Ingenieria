@@ -60,11 +60,12 @@ object Repositorio {
     }
 
     suspend fun cargarTecnico(tecnicoId: Int) {
-        val ts = try {
-            ApiService.tareasMias().also { OfflineTaskCache.save(tecnicoId, tareasDesdeJson(it)) }.let(::tareasDesdeJson)
-        } catch (e: Exception) {
-            OfflineTaskCache.load(tecnicoId)?.let(::tareasDesdeJson) ?: throw e
-        }.map { conEstadoLocal(it) }
+        // La pantalla carga la caché antes de llamar aquí. Si falla la API, se propaga
+        // el error para no presentar una caché vacía como si el servidor no tuviera tareas.
+        val respuesta = ApiService.tareasMias()
+        val tareasServidor = tareasDesdeJson(respuesta)
+        OfflineTaskCache.save(tecnicoId, tareasServidor)
+        val ts = tareasServidor.map(::conEstadoLocal)
         val tecs = runCatching { ApiService.tecnicos().let(::tecnicosDesdeJson) }.getOrDefault(emptyList())
         tareas.clear()
         tareas.addAll(ts)
