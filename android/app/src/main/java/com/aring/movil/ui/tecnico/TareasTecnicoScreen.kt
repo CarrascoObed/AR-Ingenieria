@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -32,6 +33,7 @@ import com.aring.movil.data.Tarea
 import com.aring.movil.data.Tecnico
 import com.aring.movil.ui.components.ChipEstado
 import com.aring.movil.ui.components.ConfirmarDialog
+import com.aring.movil.ui.components.BannerError
 import com.aring.movil.ui.components.Tarjeta
 import com.aring.movil.ui.components.Vacio
 import com.aring.movil.ui.theme.TextoGris
@@ -42,6 +44,9 @@ import com.aring.movil.ui.theme.Violeta
 fun TareasTecnicoScreen(
     tecnico: Tecnico,
     onAbrirTarea: (Tarea) -> Unit,
+    errorCarga: String = "",
+    actualizando: Boolean = false,
+    onActualizar: () -> Unit = {},
 ) {
     var ocultasFinalizadas by remember(tecnico.id) {
         mutableStateOf(Prefs.leerOcultasFinalizadas().mapNotNull { it.toIntOrNull() }.toSet())
@@ -57,14 +62,23 @@ fun TareasTecnicoScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 20.dp)
     ) {
-        Text(
-            "Tareas",
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center,
-            fontSize = 26.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = TextoOscuro
-        )
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth()) {
+            Text(
+                "Tareas",
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = TextoOscuro
+            )
+            IconButton(
+                onClick = onActualizar,
+                enabled = !actualizando,
+                modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
+            ) {
+                Icon(Icons.Rounded.Refresh, contentDescription = "Actualizar tareas", tint = Violeta)
+            }
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             "Entra a una tarea para iniciarla o retomarla.",
@@ -74,6 +88,8 @@ fun TareasTecnicoScreen(
             fontSize = 14.sp
         )
         Spacer(Modifier.height(12.dp))
+        BannerError(errorCarga)
+        if (errorCarga.isNotBlank()) Spacer(Modifier.height(8.dp))
 
         if (tareas.isEmpty() && !hayHistorial) {
             Vacio(

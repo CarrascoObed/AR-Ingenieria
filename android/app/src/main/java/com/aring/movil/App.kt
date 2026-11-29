@@ -86,7 +86,6 @@ fun App() {
     LaunchedEffect(Unit) {
         // Borra sesiones de administrador guardadas por versiones anteriores de la app.
         Prefs.borrarAdmin()
-        ApiService.token = Prefs.leerTokenTecnico()
     }
 
     if (tecnico != null) {
@@ -161,6 +160,8 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
     var confirmarFinalizar by rememberSaveable { mutableStateOf(false) }
     var tareaFinalizarId by rememberSaveable { mutableIntStateOf(0) }
     var errorFinalizar by remember { mutableStateOf("") }
+    var errorCargaTareas by remember { mutableStateOf("") }
+    var actualizandoTareas by remember { mutableStateOf(false) }
     val progresoCierre = remember { mutableStateMapOf<Int, String>() }
     val scope = rememberCoroutineScope()
 
@@ -175,12 +176,22 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
             it.estado.equals("En proceso", ignoreCase = true) || it.sincronizacionPendiente
         }
         if (!forzar && hayTareaActiva) return
-        scope.launch { runCatching { Repositorio.cargarTecnico(tecnico.id) } }
+        scope.launch {
+            actualizandoTareas = true
+            errorCargaTareas = ""
+            try {
+                Repositorio.cargarTecnico(tecnico.id)
+            } catch (e: Exception) {
+                errorCargaTareas = e.message ?: "No se pudieron cargar las tareas asignadas."
+            } finally {
+                actualizandoTareas = false
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
         val cacheTieneTareaActiva = Repositorio.cargarCacheLocal(tecnico.id)
-        if (!cacheTieneTareaActiva) runCatching { Repositorio.cargarTecnico(tecnico.id) }
+        if (!cacheTieneTareaActiva) refrescarTecnico(forzar = true)
     }
 
     LaunchedEffect(tecnico.id) {
@@ -303,7 +314,10 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                 is PantallaTec.Lista -> {
                     TareasTecnicoScreen(
                         tecnico = tecnico,
-                        onAbrirTarea = { pantalla = PantallaTec.Detalle(it) }
+                        onAbrirTarea = { pantalla = PantallaTec.Detalle(it) },
+                        errorCarga = errorCargaTareas,
+                        actualizando = actualizandoTareas,
+                        onActualizar = { refrescarTecnico(forzar = true) }
                     )
                 }
                 is PantallaTec.Detalle -> {

@@ -7,6 +7,7 @@ import androidx.work.WorkManager
 import com.aring.movil.data.Prefs
 import com.aring.movil.data.OfflineSync
 import com.aring.movil.data.OfflineTaskCache
+import com.aring.movil.data.ApiService
 import com.aring.movil.data.panel.TableroDraftStore
 import com.aring.movil.ui.theme.ARIngMovilTheme
 
@@ -14,6 +15,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.init(applicationContext)
+        // Restaura el token antes de componer la pantalla que carga las tareas.
+        ApiService.token = Prefs.leerTokenTecnico()
         OfflineSync.initWithContext(applicationContext)
         OfflineSync.reintentarPendientes(applicationContext)
         OfflineTaskCache.init(applicationContext)
