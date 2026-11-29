@@ -210,8 +210,8 @@ public class TareaService {
             throw new ApiException("Solo el técnico de cabecera puede administrar los ayudantes.",
                     HttpStatus.FORBIDDEN);
         }
-        if (tarea.getEstado() != EstadoTarea.NO_INICIADA) {
-            throw new ApiException("Los ayudantes solo se pueden asignar antes de iniciar la tarea.",
+        if (tarea.getEstado() == EstadoTarea.FINALIZADA) {
+            throw new ApiException("No se pueden modificar los ayudantes de una tarea finalizada.",
                     HttpStatus.CONFLICT);
         }
 
