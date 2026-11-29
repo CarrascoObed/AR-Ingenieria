@@ -285,37 +285,58 @@ fun TrifasicoVariablesScreen(
                         onPhotoDeleted = { vm.setMeasurementGroupPhoto(group.id, null) }
                     )
                 }
-                Spacing12()
+                val medicionesGrupo = state.measurements.filter { it.variableId in group.measurementIds }
+                medicionesGrupo.forEach { measurement ->
+                    val usaFotoDeGrupo = groupMode == MeasurementEvidenceMode.GRUPAL
+                    MeasurementCard(
+                        label = measurement.label,
+                        unit = measurement.unit,
+                        unitOptions = if (measurement.variableId.startsWith("tri_corriente")) listOf("Amp", "mA") else emptyList(),
+                        onUnitChange = { vm.setMeasurementUnit(measurement.variableId, it) },
+                        value = measurement.value,
+                        onValueChange = { vm.setMeasurementValue(measurement.variableId, it) },
+                        photoPath = measurement.photoPath,
+                        onTakePhoto = {
+                            error = null
+                            openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, measurement.variableId, -1, measurement.label)
+                        },
+                        onViewPhoto = { measurement.photoPath?.let { viewPhotoPath = it } },
+                        onRetakePhoto = {
+                            error = null
+                            openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, measurement.variableId, -1, measurement.label)
+                        },
+                        onPhotoEdited = { nuevaRuta -> vm.setMeasurementPhoto(measurement.variableId, nuevaRuta) },
+                        onPhotoDeleted = { vm.setMeasurementPhoto(measurement.variableId, null) },
+                        showPhoto = !usaFotoDeGrupo
+                    )
+                    Spacing12()
+                }
             }
-            state.measurements.forEach { measurement ->
-                val group = TrifasicoMeasurementGroups.groupFor(measurement.variableId)
-                val mode = group?.let { state.measurementGroupModes[it.id] ?: state.measurementEvidenceMode }
-                val usaFotoDeGrupo = mode == MeasurementEvidenceMode.GRUPAL && group != null
-                MeasurementCard(
-                    label = measurement.label,
-                    unit = measurement.unit,
-                    unitOptions = if (measurement.variableId.startsWith("tri_corriente")) listOf("Amp", "mA") else emptyList(),
-                    onUnitChange = { vm.setMeasurementUnit(measurement.variableId, it) },
-                    value = measurement.value,
-                    onValueChange = { vm.setMeasurementValue(measurement.variableId, it) },
-                    photoPath = measurement.photoPath,
-                    onTakePhoto = {
-                        error = null
-                        openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, measurement.variableId, -1, measurement.label)
-                    },
-                    onViewPhoto = { measurement.photoPath?.let { viewPhotoPath = it } },
-                    onRetakePhoto = {
-                        error = null
-                        openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, measurement.variableId, -1, measurement.label)
-                    },
-                    onPhotoEdited = { nuevaRuta ->
-                        vm.setMeasurementPhoto(measurement.variableId, nuevaRuta)
-                    },
-                    onPhotoDeleted = { vm.setMeasurementPhoto(measurement.variableId, null) },
-                    showPhoto = !usaFotoDeGrupo,
-                )
-                Spacing12()
-            }
+            state.measurements
+                .filter { TrifasicoMeasurementGroups.groupFor(it.variableId) == null }
+                .forEach { measurement ->
+                    MeasurementCard(
+                        label = measurement.label,
+                        unit = measurement.unit,
+                        unitOptions = if (measurement.variableId.startsWith("tri_corriente")) listOf("Amp", "mA") else emptyList(),
+                        onUnitChange = { vm.setMeasurementUnit(measurement.variableId, it) },
+                        value = measurement.value,
+                        onValueChange = { vm.setMeasurementValue(measurement.variableId, it) },
+                        photoPath = measurement.photoPath,
+                        onTakePhoto = {
+                            error = null
+                            openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, measurement.variableId, -1, measurement.label)
+                        },
+                        onViewPhoto = { measurement.photoPath?.let { viewPhotoPath = it } },
+                        onRetakePhoto = {
+                            error = null
+                            openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, measurement.variableId, -1, measurement.label)
+                        },
+                        onPhotoEdited = { vm.setMeasurementPhoto(measurement.variableId, it) },
+                        onPhotoDeleted = { vm.setMeasurementPhoto(measurement.variableId, null) }
+                    )
+                    Spacing12()
+                }
             Spacing8()
             PhotoSlotCard(
                 title = "Reapriete",
