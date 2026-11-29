@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ArrowLeft, Check, Download, FileCheck2, FileSpreadsheet, FileText, History, Pencil, Search, Trash2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Check, ChevronDown, ChevronUp, Download, FileCheck2, FileSpreadsheet, FileText, History, Pencil, Trash2, X } from 'lucide-react';
 import { api, mensajeError, mensajeErrorBlob } from '../api/client';
 
 function FiltrosFechas({ filtro, setFiltro }) {
@@ -42,6 +42,15 @@ function nombreDesdeRespuesta(contentDisposition, nombreAlternativo) {
   return simple?.[1]?.trim() || nombreAlternativo;
 }
 
+function fechaClave(fecha) {
+  if (!fecha) return '';
+  const partes = new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'America/Santiago',
+  }).formatToParts(new Date(fecha));
+  const parte = (tipo) => partes.find((elemento) => elemento.type === tipo)?.value || '';
+  return `${parte('year')}-${parte('month')}-${parte('day')}`;
+}
+
 function IndicadorDescarga({ progreso }) {
   if (!progreso) return null;
   const porcentaje = progreso.porcentaje;
@@ -62,17 +71,14 @@ export default function Documentos() {
     fechaDesde: '',
     fechaHasta: '',
   });
-  const [busquedaEdificio, setBusquedaEdificio] = useState('');
-  const [edificioSeleccionado, setEdificioSeleccionado] = useState('');
-  const [filtrosInformes, setFiltrosInformes] = useState({
-    nombreTecnico: '', direccion: '', fechaDesde: '', fechaHasta: '',
+  const [tareasPendientes, setTareasPendientes] = useState([]);
+  const [informesDefinitivos, setInformesDefinitivos] = useState([]);
+  const [filtrosDefinitivos, setFiltrosDefinitivos] = useState({
+    codigo: '', direccion: '', nombreRecinto: '', nombreTecnico: '', fechaInicio: '', fechaFin: '',
   });
-  const [sugerencias, setSugerencias] = useState([]);
-  const [cargandoSugerencias, setCargandoSugerencias] = useState(false);
-  const [tareasEdificio, setTareasEdificio] = useState([]);
+  const [mostrarDefinitivos, setMostrarDefinitivos] = useState(true);
   const [tareaSeleccionada, setTareaSeleccionada] = useState(null);
   const [cargandoTareas, setCargandoTareas] = useState(false);
-  const [busquedaRealizada, setBusquedaRealizada] = useState(false);
   const [error, setError] = useState('');
   const [descargando, setDescargando] = useState('');
   const [progresoDescarga, setProgresoDescarga] = useState(null);
@@ -88,89 +94,41 @@ export default function Documentos() {
     if (vistaPreviaUrl) URL.revokeObjectURL(vistaPreviaUrl);
   }, [vistaPreviaUrl]);
 
-  useEffect(() => {
-    const consulta = busquedaEdificio.trim();
-    if (consulta.length < 2 || edificioSeleccionado === consulta) {
-      setSugerencias([]);
-      setCargandoSugerencias(false);
-      return undefined;
-    }
-
-    let cancelada = false;
-    const temporizador = window.setTimeout(async () => {
-      setCargandoSugerencias(true);
-      try {
-        const res = await api.get('/documentos/edificios/sugerencias', { params: { q: consulta } });
-        if (!cancelada) setSugerencias(res.data);
-      } catch (err) {
-        if (!cancelada) setError(err?.response?.data?.mensaje || 'No se pudieron buscar edificios.');
-      } finally {
-        if (!cancelada) setCargandoSugerencias(false);
-      }
-    }, 250);
-
-    return () => {
-      cancelada = true;
-      window.clearTimeout(temporizador);
-    };
-  }, [busquedaEdificio, edificioSeleccionado]);
-
-  const seleccionarEdificio = (nombre) => {
-    const seleccionado = nombre.trim();
-    if (!seleccionado) return;
-    setBusquedaEdificio(seleccionado);
-    setEdificioSeleccionado(seleccionado);
-    setSugerencias([]);
-  };
-
-  const buscarInformes = async (e) => {
-    e?.preventDefault();
-    const filtros = {
-      nombreRecinto: busquedaEdificio.trim(),
-      direccion: filtrosInformes.direccion.trim(),
-      nombreTecnico: filtrosInformes.nombreTecnico.trim(),
-      fechaDesde: filtrosInformes.fechaDesde,
-      fechaHasta: filtrosInformes.fechaHasta,
-    };
-    if (!Object.values(filtros).some(Boolean)) {
-      setError('Ingresa al menos un filtro para buscar informes.');
-      return;
-    }
-    if (filtros.fechaDesde && filtros.fechaHasta && filtros.fechaDesde > filtros.fechaHasta) {
-      setError('La fecha desde no puede ser posterior a la fecha hasta.');
-      return;
-    }
-    setTareasEdificio([]);
-    setTareaSeleccionada(null);
-    setError('');
-    setBusquedaRealizada(true);
+  const cargarListasInformes = useCallback(async () => {
     setCargandoTareas(true);
+    setError('');
     try {
-      const res = await api.get('/documentos/edificios/tareas', {
-        params: filtros,
-      });
-      setTareasEdificio(res.data);
-      if (res.data.length === 1) {
-        setTareaSeleccionada(res.data[0]);
-        await abrirRevision(res.data[0]);
-      }
+      const [pendientes, definitivos] = await Promise.all([
+        api.get('/documentos/informes/pendientes'),
+        api.get('/documentos/informes/definitivos'),
+      ]);
+      setTareasPendientes(pendientes.data);
+      setInformesDefinitivos(definitivos.data);
     } catch (err) {
-      setError(err?.response?.data?.mensaje || 'No se pudieron buscar los informes.');
+      setError(err?.response?.data?.mensaje || 'No se pudieron cargar las listas de informes.');
     } finally {
       setCargandoTareas(false);
     }
-  };
+  }, []);
 
-  const limpiarFiltrosInformes = () => {
-    setBusquedaEdificio('');
-    setEdificioSeleccionado('');
-    setFiltrosInformes({ nombreTecnico: '', direccion: '', fechaDesde: '', fechaHasta: '' });
-    setTareasEdificio([]);
-    setTareaSeleccionada(null);
-    setBusquedaRealizada(false);
-    setSugerencias([]);
-    setError('');
-  };
+  useEffect(() => { cargarListasInformes(); }, [cargarListasInformes]);
+
+  const sugerenciasFiltro = (campo) => [...new Set(informesDefinitivos
+    .map((informe) => informe[campo])
+    .filter((valor) => typeof valor === 'string' && valor.trim()))];
+
+  const definitivosFiltrados = useMemo(() => {
+    const contiene = (valor, filtro) => !filtro.trim()
+      || String(valor || '').toLocaleLowerCase('es-CL').includes(filtro.trim().toLocaleLowerCase('es-CL'));
+    return informesDefinitivos.filter((informe) => {
+      return contiene(informe.codigo, filtrosDefinitivos.codigo)
+        && contiene(informe.direccion, filtrosDefinitivos.direccion)
+        && contiene(informe.nombreRecinto, filtrosDefinitivos.nombreRecinto)
+        && contiene(informe.nombreTecnico, filtrosDefinitivos.nombreTecnico)
+        && (!filtrosDefinitivos.fechaInicio || fechaClave(informe.fechaInicio) === filtrosDefinitivos.fechaInicio)
+        && (!filtrosDefinitivos.fechaFin || fechaClave(informe.fechaFin) === filtrosDefinitivos.fechaFin);
+    });
+  }, [informesDefinitivos, filtrosDefinitivos]);
 
   const descargar = async (ruta, nombreArchivo, params = {}) => {
     setError('');
@@ -223,15 +181,14 @@ export default function Documentos() {
   };
 
   const nombreAlternativo = (tarea, extension) => {
-    const fecha = tarea.fecha ? new Date(tarea.fecha) : null;
-    const mesAnio = fecha
-      ? new Intl.DateTimeFormat('es-CL', {
-          month: 'long',
-          year: 'numeric',
-          timeZone: 'America/Santiago',
-        }).format(fecha)
-      : '';
-    return `${tarea.nombreRecinto}${mesAnio ? `-${mesAnio}` : ''}-${tarea.codigo}${extension}`;
+    const fecha = tarea.fechaFin || tarea.fechaInicio;
+    const fechaArchivo = fecha
+      ? new Intl.DateTimeFormat('en-GB', {
+          day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'America/Santiago',
+        }).format(new Date(fecha)).replaceAll('/', '-')
+      : 'sin-fecha';
+    const edificio = String(tarea.nombreRecinto || 'Tarea').trim().replaceAll(/\s+/g, '-');
+    return `${tarea.codigo}-${edificio}-${fechaArchivo}${extension}`;
   };
 
   const cargarVistaPrevia = async (tareaId) => {
@@ -276,6 +233,7 @@ export default function Documentos() {
   };
 
   const abrirEditor = () => {
+    if (revision?.informeFinalizado || revision?.estado === 'FINALIZADO') return;
     setFilasEditadas(revision?.filas || []);
     setPantallaRevision('editor');
   };
@@ -313,6 +271,7 @@ export default function Documentos() {
       setRevision(data);
       await cargarVistaPrevia(tareaSeleccionada.id);
       setPantallaRevision('definitivo');
+      await cargarListasInformes();
     } catch (err) {
       setError(mensajeError(err));
     } finally {
@@ -367,166 +326,106 @@ export default function Documentos() {
         {progresoDescarga?.ruta === '/documentos/historial.xlsx' && <IndicadorDescarga progreso={progresoDescarga} />}
       </section>
 
-      <section className="tarjeta-documento">
-        <h3>
-          <FileText size={18} style={{ verticalAlign: -3 }} color="var(--violeta)" /> Informes de
-          tareas finalizadas
-        </h3>
-        <p className="descripcion">
-          Filtra por edificio, técnico, dirección o fecha de finalización. Revisa la valorización y
-          el informe antes de generar el documento definitivo.
-        </p>
-        <form onSubmit={buscarInformes}>
-          <div className="fila">
-          <div className="campo-sugerencias campo-busqueda-edificio">
-            <div className="campo">
-              <label htmlFor="buscar-edificio">Nombre del edificio</label>
-              <input
-                id="buscar-edificio"
-                value={busquedaEdificio}
-                onChange={(e) => {
-                  setBusquedaEdificio(e.target.value);
-                  setEdificioSeleccionado('');
-                  setTareasEdificio([]);
-                  setTareaSeleccionada(null);
-                  setBusquedaRealizada(false);
-                  setError('');
-                }}
-                onKeyDown={(e) => e.key === 'Escape' && setSugerencias([])}
-                placeholder="Ej: Edificio Vicuña Urban"
-                autoComplete="off"
-                aria-autocomplete="list"
-                aria-controls="sugerencias-edificios"
-              />
-            </div>
-            {!edificioSeleccionado && busquedaEdificio.trim().length >= 2 && (
-              <div className="sugerencias" id="sugerencias-edificios" role="listbox">
-                {cargandoSugerencias ? (
-                  <div className="sugerencias-vacias">Buscando edificios…</div>
-                ) : sugerencias.length ? (
-                  sugerencias.map((nombre) => (
-                    <button
-                      className="sugerencia-item"
-                      key={nombre}
-                      type="button"
-                      role="option"
-                      aria-selected="false"
-                      onClick={() => seleccionarEdificio(nombre)}
-                    >
-                      <strong>{nombre}</strong>
-                      <span>Usar como filtro</span>
-                    </button>
-                  ))
-                ) : (
-                  <div className="sugerencias-vacias">
-                    No hay sugerencias para este nombre.
-                  </div>
-                )}
-              </div>
-            )}
+      <section className="tarjeta-documento tarjeta-informes-pendientes">
+        <div className="cabecera-lista-informes">
+          <div>
+            <h3><FileText size={19} /> Informes de tareas finalizadas</h3>
+            <p className="descripcion">Tareas que aún requieren valorización y generación del Word definitivo.</p>
           </div>
-          <div className="campo">
-            <label htmlFor="buscar-tecnico-informe">Nombre del técnico</label>
-            <input
-              id="buscar-tecnico-informe"
-              value={filtrosInformes.nombreTecnico}
-              onChange={(e) => setFiltrosInformes((f) => ({ ...f, nombreTecnico: e.target.value }))}
-              placeholder="Nombre o apellido"
-            />
-          </div>
-          <div className="campo">
-            <label htmlFor="buscar-direccion-informe">Dirección</label>
-            <input
-              id="buscar-direccion-informe"
-              value={filtrosInformes.direccion}
-              onChange={(e) => setFiltrosInformes((f) => ({ ...f, direccion: e.target.value }))}
-              placeholder="Calle, número o comuna"
-            />
-          </div>
-          <div className="campo">
-            <label htmlFor="fecha-desde-informe">Fecha desde</label>
-            <input
-              id="fecha-desde-informe"
-              type="date"
-              value={filtrosInformes.fechaDesde}
-              onChange={(e) => setFiltrosInformes((f) => ({ ...f, fechaDesde: e.target.value }))}
-            />
-          </div>
-          <div className="campo">
-            <label htmlFor="fecha-hasta-informe">Fecha hasta</label>
-            <input
-              id="fecha-hasta-informe"
-              type="date"
-              value={filtrosInformes.fechaHasta}
-              onChange={(e) => setFiltrosInformes((f) => ({ ...f, fechaHasta: e.target.value }))}
-            />
-          </div>
-          </div>
-          <div className="fila-descarga">
-            <button className="btn btn-primario" type="submit" disabled={cargandoTareas}>
-              <Search size={18} />
-              {cargandoTareas ? 'Buscando…' : 'Buscar tarea'}
-            </button>
-            <button className="btn btn-secundario" type="button" onClick={limpiarFiltrosInformes}>
-              <X size={18} /> Limpiar filtros
-            </button>
-          </div>
-        </form>
-
-        {busquedaRealizada && (
-          <div className="resultado-edificio">
-            <div className="resultado-edificio-cabecera">
-              <strong>{tareasEdificio.length} tarea(s) encontrada(s)</strong>
-            </div>
-            {cargandoTareas ? (
-              <p className="descripcion">Cargando mantenimientos…</p>
-            ) : tareasEdificio.length ? (
-              <>
-                <p className="descripcion">Selecciona una tarea para revisar el Word y su valorización.</p>
-                <div className="lista-mantenimientos" role="radiogroup" aria-label="Mantenimientos del edificio">
-                  {tareasEdificio.map((tarea) => (
-                    <label
-                      className={`mantenimiento-opcion${tareaSeleccionada?.id === tarea.id ? ' seleccionado' : ''}`}
-                      key={tarea.id}
-                    >
-                      <input
-                        type="radio"
-                        name="mantenimiento-seleccionado"
-                        value={tarea.id}
-                        checked={tareaSeleccionada?.id === tarea.id}
-                        onChange={() => {
-                          setTareaSeleccionada(tarea);
-                          setRevision(null);
-                          setVistaPreviaUrl((anterior) => { if (anterior) URL.revokeObjectURL(anterior); return ''; });
-                        }}
-                      />
-                      <span className="mantenimiento-detalle">
-                        <strong>{tarea.nombreRecinto}</strong>
-                        <span>{tarea.direccion}</span>
-                        <span>Técnico: {tarea.nombreTecnico || 'Sin técnico asignado'}</span>
-                        <span>{fechaTarea(tarea.fecha)} · ID {tarea.codigo}</span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <p className="descripcion">No se encontraron tareas con los filtros seleccionados.</p>
-            )}
-          </div>
-        )}
-
-        <div className="fila-descarga">
-          <button className="btn btn-primario" onClick={abrirRevision} disabled={!tareaSeleccionada || cargandoRevision}>
-            <FileText size={18} />
-            {cargandoRevision ? 'Preparando vista previa…' : 'Vista previa del informe'}
-          </button>
-          {revision?.informeFinalizado && tareaSeleccionada?.id === revision?.tareaId && (
-            <button className="btn btn-secundario" onClick={descargarInformeFinal}>
-              <Download size={18} /> Descargar informe definitivo
-            </button>
-          )}
+          <strong className="contador-informes">{tareasPendientes.length} pendientes</strong>
         </div>
+        {cargandoTareas ? <p className="descripcion">Cargando tareas finalizadas…</p> : tareasPendientes.length ? (
+          <div className="tabla-informes-contenedor">
+            <table className="tabla-informes">
+              <thead><tr>
+                <th>Tipo de tarea</th><th>ID</th><th>Dirección</th><th>Nombre edificio</th>
+                <th>Técnico cabecera</th><th>Fecha de inicio</th><th>Fecha de término</th><th>Acción</th>
+              </tr></thead>
+              <tbody>{tareasPendientes.map((tarea) => (
+                <tr key={tarea.id}>
+                  <td>{tarea.tipoTarea}</td><td>{tarea.codigo}</td><td>{tarea.direccion}</td>
+                  <td>{tarea.nombreRecinto}</td><td>{tarea.nombreTecnico}</td>
+                  <td>{fechaTarea(tarea.fechaInicio)}</td><td>{fechaTarea(tarea.fechaFin)}</td>
+                  <td><button className="btn btn-primario boton-revisar-informe" onClick={() => abrirRevision(tarea)}
+                    disabled={cargandoRevision}>
+                    <Pencil size={15} /> Revisar
+                  </button></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        ) : <p className="mensaje-lista-informes">No hay tareas pendientes de valorizar. ¡Todo al día!</p>}
+      </section>
+
+      <section className="tarjeta-documento tarjeta-informes-definitivos">
+        <button className="cabecera-lista-informes cabecera-plegable" onClick={() => setMostrarDefinitivos((actual) => !actual)}
+          aria-expanded={mostrarDefinitivos}>
+          <span>
+            <h3><FileCheck2 size={19} /> Tareas finalizadas</h3>
+            <span className="descripcion">Informes definitivos listos para consultar y descargar en Word.</span>
+          </span>
+          <span className="cabecera-lista-final-derecha">
+            <strong className="contador-informes">{informesDefinitivos.length} informes</strong>
+            {mostrarDefinitivos ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
+          </span>
+        </button>
+        {mostrarDefinitivos && (
+          <>
+            <div className="tabla-informes-contenedor">
+              <table className="tabla-informes">
+                <thead>
+                  <tr><th>Tipo de tarea <small>Filtro futuro</small></th><th>ID</th><th>Dirección</th>
+                    <th>Nombre edificio</th><th>Técnico cabecera</th><th>Inicio</th><th>Término</th><th>Word</th></tr>
+                  <tr className="fila-filtros-informes">
+                    <th><span className="filtro-futuro">Próximamente</span></th>
+                    <th><input aria-label="Filtrar por ID" list="sugerencias-codigos-finales" value={filtrosDefinitivos.codigo}
+                      onChange={(e) => setFiltrosDefinitivos((f) => ({ ...f, codigo: e.target.value }))} placeholder="ID" /></th>
+                    <th><input aria-label="Filtrar por dirección" list="sugerencias-direcciones-finales" value={filtrosDefinitivos.direccion}
+                      onChange={(e) => setFiltrosDefinitivos((f) => ({ ...f, direccion: e.target.value }))} placeholder="Dirección" /></th>
+                    <th><input aria-label="Filtrar por edificio" list="sugerencias-edificios-finales" value={filtrosDefinitivos.nombreRecinto}
+                      onChange={(e) => setFiltrosDefinitivos((f) => ({ ...f, nombreRecinto: e.target.value }))} placeholder="Edificio" /></th>
+                    <th><input aria-label="Filtrar por técnico" list="sugerencias-tecnicos-finales" value={filtrosDefinitivos.nombreTecnico}
+                      onChange={(e) => setFiltrosDefinitivos((f) => ({ ...f, nombreTecnico: e.target.value }))} placeholder="Técnico" /></th>
+                    <th><input type="date" aria-label="Filtrar por fecha de inicio" value={filtrosDefinitivos.fechaInicio}
+                      onChange={(e) => setFiltrosDefinitivos((f) => ({ ...f, fechaInicio: e.target.value }))} /></th>
+                    <th><input type="date" aria-label="Filtrar por fecha de término" value={filtrosDefinitivos.fechaFin}
+                      onChange={(e) => setFiltrosDefinitivos((f) => ({ ...f, fechaFin: e.target.value }))} /></th>
+                    <th><button className="btn-limpiar-filtros" onClick={() => setFiltrosDefinitivos({
+                      codigo: '', direccion: '', nombreRecinto: '', nombreTecnico: '', fechaInicio: '', fechaFin: '',
+                    })}>Limpiar</button></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {definitivosFiltrados.map((tarea) => (
+                    <tr key={tarea.id}>
+                      <td>{tarea.tipoTarea}</td><td>{tarea.codigo}</td><td>{tarea.direccion}</td>
+                      <td>{tarea.nombreRecinto}</td><td>{tarea.nombreTecnico}</td>
+                      <td>{fechaTarea(tarea.fechaInicio)}</td><td>{fechaTarea(tarea.fechaFin)}</td>
+                      <td><button className="icono-descarga-informe" title={`Descargar Word ${tarea.codigo}`}
+                        aria-label={`Descargar informe Word ${tarea.codigo}`}
+                        disabled={descargando === `/documentos/tareas/${tarea.id}/informe-final.docx`}
+                        onClick={() => descargar(`/documentos/tareas/${tarea.id}/informe-final.docx`,
+                          nombreAlternativo(tarea, '.docx'))}>
+                        <Download size={19} />
+                      </button></td>
+                    </tr>
+                  ))}
+                  {!definitivosFiltrados.length && <tr><td colSpan="8" className="sin-informes-encontrados">
+                    {informesDefinitivos.length ? 'No hay informes que coincidan con esos filtros.' : 'Aún no hay informes definitivos.'}
+                  </td></tr>}
+                </tbody>
+              </table>
+            </div>
+            {['codigo', 'direccion', 'nombreRecinto', 'nombreTecnico'].map((campo) => (
+              <datalist key={campo} id={`sugerencias-${campo === 'nombreRecinto' ? 'edificios' : campo === 'nombreTecnico' ? 'tecnicos' : campo === 'codigo' ? 'codigos' : 'direcciones'}-finales`}>
+                {sugerenciasFiltro(campo).map((valor) => <option key={valor} value={valor} />)}
+              </datalist>
+            ))}
+            {informesDefinitivos.length > 0 && <p className="descripcion contador-filtrado-informes">
+              Mostrando {definitivosFiltrados.length} de {informesDefinitivos.length} informes.
+            </p>}
+          </>
+        )}
       </section>
 
       {!!pantallaRevision && (

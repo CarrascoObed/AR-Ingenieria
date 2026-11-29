@@ -4,6 +4,7 @@ import com.aring.service.DocumentoService;
 import com.aring.service.RevisionInformeService;
 import com.aring.dto.GuardarRevisionInformeRequest;
 import com.aring.dto.RevisionInformeDto;
+import com.aring.dto.ResumenTareaInformeDto;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.HttpHeaders;
@@ -52,6 +53,18 @@ public class DocumentoController {
     @GetMapping("/edificios/sugerencias")
     public List<String> sugerenciasEdificios(@RequestParam("q") String consulta) {
         return documentoService.sugerirEdificios(consulta);
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @GetMapping("/informes/pendientes")
+    public List<ResumenTareaInformeDto> informesPendientes() {
+        return revisionInformeService.tareasPendientesDeInforme();
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @GetMapping("/informes/definitivos")
+    public List<ResumenTareaInformeDto> informesDefinitivos() {
+        return revisionInformeService.informesDefinitivos();
     }
 
     @GetMapping("/edificios/tareas")
@@ -172,9 +185,24 @@ public class DocumentoController {
     @GetMapping("/tareas/{tareaId}/informe-final.docx")
     public ResponseEntity<byte[]> descargarInformeFinal(@PathVariable Long tareaId) {
         byte[] word = revisionInformeService.informeFinal(tareaId);
-        String nombre = nombreArchivo(documentoService.datosArchivoTarea(tareaId), ".docx",
-                "informe-tarea-" + tareaId + ".docx");
+        String nombre = nombreArchivoDefinitivo(documentoService.datosArchivoTarea(tareaId), tareaId);
         return descargar(word, nombre, WORD_MEDIA_TYPE);
+    }
+
+    private String nombreArchivoDefinitivo(DocumentoService.DatosArchivoTarea tarea, Long tareaId) {
+        if (tarea == null) return tareaId + "-Tarea-sin-fecha.docx";
+        Instant fecha = tarea.fechaFin() != null ? tarea.fechaFin()
+                : tarea.fechaInicio() != null ? tarea.fechaInicio() : tarea.fechaCreacion();
+        String fechaTexto = fecha == null ? "sin-fecha"
+                : DateTimeFormatter.ofPattern("dd-MM-yyyy").withZone(ZONA_CHILE).format(fecha);
+        return limpiarParteNombre(tarea.codigo()) + "-" + limpiarParteNombre(tarea.nombreRecinto())
+                + "-" + fechaTexto + ".docx";
+    }
+
+    private String limpiarParteNombre(String valor) {
+        if (valor == null || valor.isBlank()) return "Tarea";
+        return valor.trim().replaceAll("[<>:\"/\\\\|?*\\p{Cntrl}]", "-")
+                .replaceAll("\\s+", "-").replaceAll("[. -]+$", "");
     }
 
     private String nombreArchivo(DocumentoService.DatosArchivoTarea tarea, String extension, String respaldo) {

@@ -3,6 +3,7 @@ package com.aring.service;
 import com.aring.dto.FilaValorizacionDto;
 import com.aring.dto.GuardarRevisionInformeRequest;
 import com.aring.dto.RevisionInformeDto;
+import com.aring.dto.ResumenTareaInformeDto;
 import com.aring.exception.ApiException;
 import com.aring.model.EstadoTarea;
 import com.aring.model.InformeTablero;
@@ -16,6 +17,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -71,10 +73,51 @@ public class RevisionInformeService {
                 revision != null && revision.getEstado() == RevisionInforme.Estado.FINALIZADO, filas);
     }
 
+    @Transactional(readOnly = true)
+    public List<ResumenTareaInformeDto> tareasPendientesDeInforme() {
+        return listarTareasInforme().stream()
+                .filter(tarea -> tarea.estadoRevision() != RevisionInforme.Estado.FINALIZADO)
+                .map(TareaInformeEstado::resumen)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ResumenTareaInformeDto> informesDefinitivos() {
+        return listarTareasInforme().stream()
+                .filter(tarea -> tarea.estadoRevision() == RevisionInforme.Estado.FINALIZADO)
+                .map(TareaInformeEstado::resumen)
+                .toList();
+    }
+
+    private List<TareaInformeEstado> listarTareasInforme() {
+        List<Tarea> tareas = tareaRepository.findAll(
+                com.aring.spec.TareaSpecifications.documentosFinalizados(null, null, null, null, null),
+                Sort.by(Sort.Direction.DESC, "fechaFin").and(Sort.by(Sort.Direction.DESC, "id")));
+        if (tareas.isEmpty()) return List.of();
+
+        Map<Long, RevisionInforme.Estado> estados = revisionRepository.findAllByTarea_IdIn(
+                        tareas.stream().map(Tarea::getId).toList()).stream()
+                .collect(java.util.stream.Collectors.toMap(revision -> revision.getTarea().getId(),
+                        RevisionInforme::getEstado));
+
+        return tareas.stream().map(tarea -> {
+            String nombreTecnico = tarea.getTecnicoCabecera() == null ? "Sin técnico asignado"
+                    : tarea.getTecnicoCabecera().getNombre() + " " + tarea.getTecnicoCabecera().getApellido();
+            ResumenTareaInformeDto resumen = new ResumenTareaInformeDto(tarea.getId(), tarea.getCodigo(),
+                    tarea.getTipo() == null ? "No especificado" : tarea.getTipo().getEtiqueta(),
+                    tarea.getDireccion(), tarea.getNombreRecinto(), nombreTecnico,
+                    tarea.getFechaInicio(), tarea.getFechaFin());
+            return new TareaInformeEstado(resumen, estados.get(tarea.getId()));
+        }).toList();
+    }
+
+    private record TareaInformeEstado(ResumenTareaInformeDto resumen, RevisionInforme.Estado estadoRevision) {
+    }
+
     @Transactional
     public RevisionInformeDto guardar(Long tareaId, GuardarRevisionInformeRequest request) {
         Tarea tarea = buscarTarea(tareaId);
-        RevisionInforme revision = revisionRepository.findByTareaId(tareaId).orElseGet(() -> {
+        RevisionInforme revision = revisionRepository.findByTareaIdForUpdate(tareaId).orElseGet(() -> {
             RevisionInforme nueva = new RevisionInforme();
             nueva.setTarea(tarea);
             return nueva;
@@ -115,7 +158,7 @@ public class RevisionInformeService {
     @Transactional
     public RevisionInformeDto finalizar(Long tareaId) {
         buscarTarea(tareaId);
-        RevisionInforme revision = revisionRepository.findByTareaId(tareaId)
+        RevisionInforme revision = revisionRepository.findByTareaIdForUpdate(tareaId)
                 .orElseThrow(() -> new ApiException("Guarda la valorización antes de generar el informe.",
                         HttpStatus.CONFLICT));
         if (revision.getEstado() == RevisionInforme.Estado.FINALIZADO
@@ -168,8 +211,9 @@ public class RevisionInformeService {
         var fechaLocal = (fecha == null ? Instant.now() : fecha).atZone(ZONA_CHILE);
         String mes = NOMBRE_MES.format(fechaLocal);
         mes = mes.substring(0, 1).toUpperCase(Locale.forLanguageTag("es-CL")) + mes.substring(1);
-        String base = limpiarNombreArchivo(texto(tarea.getNombreRecinto())) + "-" + mes + "-"
-                + fechaLocal.getYear() + "-" + limpiarNombreArchivo(texto(tarea.getCodigo()));
+        String fechaArchivo = DateTimeFormatter.ofPattern("dd-MM-yyyy").format(fechaLocal);
+        String base = limpiarNombreArchivo(texto(tarea.getCodigo())) + "-"
+                + limpiarNombreArchivo(texto(tarea.getNombreRecinto())) + "-" + fechaArchivo;
         Path carpeta = directorioInformes.resolve(Integer.toString(fechaLocal.getYear())).resolve(mes).normalize();
         Path destino = carpeta.resolve(base + ".docx").normalize();
         if (!carpeta.startsWith(directorioInformes) || !destino.startsWith(directorioInformes)) {
