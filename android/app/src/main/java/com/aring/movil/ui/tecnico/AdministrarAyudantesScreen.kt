@@ -40,7 +40,6 @@ import com.aring.movil.ui.components.BtnPrimario
 import com.aring.movil.ui.components.BtnSecundario
 import com.aring.movil.ui.components.CampoSelect
 import com.aring.movil.ui.components.SeccionFormulario
-import com.aring.movil.ui.components.Tarjeta
 import com.aring.movil.ui.theme.TextoGris
 import com.aring.movil.ui.theme.TextoOscuro
 import com.aring.movil.ui.theme.VioletaOscuro
@@ -179,15 +178,6 @@ fun AdministrarAyudantesScreen(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
-        Tarjeta {
-            Text(
-                "Los cambios se guardarán en el servidor y los ayudantes quedarán registrados para el informe. " +
-                    "La ejecución corresponde solo al técnico de cabecera. Requiere conexión a internet y no se puede modificar una tarea finalizada.",
-                color = TextoGris,
-                fontSize = 13.sp
-            )
-        }
         Spacer(Modifier.height(16.dp))
 
         if (error.isNotBlank()) {
