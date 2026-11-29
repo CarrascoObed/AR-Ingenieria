@@ -39,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -189,19 +188,6 @@ fun TableroSeleccion(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                            if (!b.terminado) {
-                                Text("BORRADOR LOCAL", color = Color(0xFF355B91), fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                                Spacer(Modifier.height(3.dp))
-                            }
-                            if (b.duplicado) {
-                                Text(
-                                    "DUPLICADO · REVISIÓN",
-                                    color = Color(0xFF9A5B00),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp
-                                )
-                                Spacer(Modifier.height(3.dp))
-                            }
                             Text(
                                 b.descripcion.ifBlank { "Tablero sin nombre" },
                                 fontWeight = FontWeight.Bold,
@@ -209,14 +195,8 @@ fun TableroSeleccion(
                             )
                             Text(
                                 "Tablero N°$numeroCreacion",
-                                fontFamily = FontFamily.SansSerif,
                                 color = TextoGris,
                                 fontSize = 11.sp
-                            )
-                            Text(
-                                "${if (b.tipo == TYPE_TRIFASICO) "Trifásico" else "Monofásico"} · ${b.ubicacion.ifBlank { "Ubicación pendiente" }} · Nivel ${b.nivel.ifBlank { "—" }}",
-                                color = TextoGris,
-                                fontSize = 12.sp
                             )
                         }
                         if (b.terminado) {
