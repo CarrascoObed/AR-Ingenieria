@@ -542,7 +542,7 @@ private fun CampoComentarioConSugerencias(
         value = value,
         sugerencias = sugerencias,
         onValueChange = onValueChange,
-        minLines = 3,
+        minLines = 1,
         maxLines = 5
     )
 }
