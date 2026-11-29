@@ -21,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -45,8 +44,6 @@ fun TareasTecnicoScreen(
     tecnico: Tecnico,
     onAbrirTarea: (Tarea) -> Unit,
     errorCarga: String = "",
-    actualizando: Boolean = false,
-    onActualizar: () -> Unit = {},
 ) {
     var ocultasFinalizadas by remember(tecnico.id) {
         mutableStateOf(Prefs.leerOcultasFinalizadas().mapNotNull { it.toIntOrNull() }.toSet())
@@ -62,23 +59,14 @@ fun TareasTecnicoScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 20.dp)
     ) {
-        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth()) {
-            Text(
-                "Tareas",
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = TextoOscuro
-            )
-            IconButton(
-                onClick = onActualizar,
-                enabled = !actualizando,
-                modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
-            ) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Actualizar tareas", tint = Violeta)
-            }
-        }
+        Text(
+            "Tareas",
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = TextoOscuro
+        )
         Spacer(Modifier.height(6.dp))
         Text(
             "Entra a una tarea para iniciarla o retomarla.",

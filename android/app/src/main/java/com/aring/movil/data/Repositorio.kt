@@ -73,6 +73,25 @@ object Repositorio {
         tecnicos.addAll(tecs)
     }
 
+    /** Consulta asignaciones nuevas sin sustituir ni refrescar tareas que ya están en el dispositivo. */
+    suspend fun consultarNuevasTareasAsignadas(tecnicoId: Int): Int {
+        val respuesta = ApiService.tareasMias(tecnicoId)
+        val idsLocales = tareas.mapTo(mutableSetOf()) { it.id }
+        val nuevas = tareasDesdeJson(respuesta)
+            .filter { tarea ->
+                tarea.esDeTecnico(tecnicoId) &&
+                    tarea.id !in idsLocales &&
+                    !tarea.estado.equals("Finalizada", ignoreCase = true)
+            }
+            .map(::conEstadoLocal)
+
+        if (nuevas.isNotEmpty()) {
+            tareas.addAll(nuevas)
+            OfflineTaskCache.save(tecnicoId, tareas.toList())
+        }
+        return nuevas.size
+    }
+
     suspend fun recargarTecnicos() {
         val actualizados = tecnicosDesdeJson(ApiService.tecnicos())
         tecnicos.clear()

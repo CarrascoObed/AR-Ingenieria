@@ -161,7 +161,7 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
     var tareaFinalizarId by rememberSaveable { mutableIntStateOf(0) }
     var errorFinalizar by remember { mutableStateOf("") }
     var errorCargaTareas by remember { mutableStateOf("") }
-    var actualizandoTareas by remember { mutableStateOf(false) }
+    var segundosParaConsultar by remember { mutableIntStateOf(5) }
     val progresoCierre = remember { mutableStateMapOf<Int, String>() }
     val scope = rememberCoroutineScope()
 
@@ -177,14 +177,11 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
         }
         if (!forzar && hayTareaActiva) return
         scope.launch {
-            actualizandoTareas = true
             errorCargaTareas = ""
             try {
                 Repositorio.cargarTecnico(tecnico.id)
             } catch (e: Exception) {
                 errorCargaTareas = e.message ?: "No se pudieron cargar las tareas asignadas."
-            } finally {
-                actualizandoTareas = false
             }
         }
     }
@@ -192,6 +189,25 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
     LaunchedEffect(Unit) {
         val cacheTieneTareaActiva = Repositorio.cargarCacheLocal(tecnico.id)
         if (!cacheTieneTareaActiva) refrescarTecnico(forzar = true)
+    }
+
+    LaunchedEffect(tecnico.id, pantalla is PantallaTec.Lista) {
+        if (pantalla !is PantallaTec.Lista) {
+            segundosParaConsultar = 5
+            return@LaunchedEffect
+        }
+        while (true) {
+            for (segundo in 5 downTo 1) {
+                segundosParaConsultar = segundo
+                kotlinx.coroutines.delay(1_000)
+            }
+            try {
+                Repositorio.consultarNuevasTareasAsignadas(tecnico.id)
+                errorCargaTareas = ""
+            } catch (e: Exception) {
+                errorCargaTareas = e.message ?: "No se pudieron consultar nuevas tareas asignadas."
+            }
+        }
     }
 
     LaunchedEffect(tecnico.id) {
@@ -295,6 +311,7 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                 iniciales = inicialesDe(tecnico.nombre, tecnico.apellido),
                 nombre = tecnico.nombre,
                 apellido = tecnico.apellido,
+                segundosParaConsultar = if (pantalla is PantallaTec.Lista) segundosParaConsultar else null,
                 onBack = if (pantalla is PantallaTec.Lista) {
                     null
                 } else {
@@ -315,9 +332,7 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                     TareasTecnicoScreen(
                         tecnico = tecnico,
                         onAbrirTarea = { pantalla = PantallaTec.Detalle(it) },
-                        errorCarga = errorCargaTareas,
-                        actualizando = actualizandoTareas,
-                        onActualizar = { refrescarTecnico(forzar = true) }
+                        errorCarga = errorCargaTareas
                     )
                 }
                 is PantallaTec.Detalle -> {
