@@ -1,0 +1,52 @@
+package com.aring.model;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.Setter;
+
+import java.time.Instant;
+
+@Getter
+@Setter
+@Entity
+@Table(name = "revision_informe")
+public class RevisionInforme {
+
+    public enum Estado {
+        PENDIENTE, VALORIZACION_GUARDADA, FINALIZADO
+    }
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @OneToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "tarea_id", nullable = false, unique = true)
+    private Tarea tarea;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 32)
+    private Estado estado = Estado.PENDIENTE;
+
+    @Column(name = "filas_json", nullable = false, columnDefinition = "text")
+    private String filasJson = "[]";
+
+    @Column(name = "informe_final", columnDefinition = "bytea")
+    private byte[] informeFinal;
+
+    @Column(name = "actualizado_en", nullable = false)
+    private Instant actualizadoEn = Instant.now();
+
+    @Column(name = "finalizado_en")
+    private Instant finalizadoEn;
+}

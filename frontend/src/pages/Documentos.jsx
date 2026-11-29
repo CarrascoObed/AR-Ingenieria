@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Download, FileSpreadsheet, FileText, History, Search, X } from 'lucide-react';
-import { api, mensajeErrorBlob } from '../api/client';
+import { ArrowLeft, Check, Download, FileCheck2, FileSpreadsheet, FileText, History, Pencil, Search, Trash2, X } from 'lucide-react';
+import { api, mensajeError, mensajeErrorBlob } from '../api/client';
 
 function FiltrosFechas({ filtro, setFiltro }) {
   const actualizar = (campo) => (e) => setFiltro((f) => ({ ...f, [campo]: e.target.value }));
@@ -76,6 +76,17 @@ export default function Documentos() {
   const [error, setError] = useState('');
   const [descargando, setDescargando] = useState('');
   const [progresoDescarga, setProgresoDescarga] = useState(null);
+  const [pantallaRevision, setPantallaRevision] = useState('');
+  const [revision, setRevision] = useState(null);
+  const [filasEditadas, setFilasEditadas] = useState([]);
+  const [vistaPreviaUrl, setVistaPreviaUrl] = useState('');
+  const [cargandoRevision, setCargandoRevision] = useState(false);
+  const [guardandoRevision, setGuardandoRevision] = useState(false);
+  const [generandoInforme, setGenerandoInforme] = useState(false);
+
+  useEffect(() => () => {
+    if (vistaPreviaUrl) URL.revokeObjectURL(vistaPreviaUrl);
+  }, [vistaPreviaUrl]);
 
   useEffect(() => {
     const consulta = busquedaEdificio.trim();
@@ -139,6 +150,10 @@ export default function Documentos() {
         params: filtros,
       });
       setTareasEdificio(res.data);
+      if (res.data.length === 1) {
+        setTareaSeleccionada(res.data[0]);
+        await abrirRevision(res.data[0]);
+      }
     } catch (err) {
       setError(err?.response?.data?.mensaje || 'No se pudieron buscar los informes.');
     } finally {
@@ -219,10 +234,108 @@ export default function Documentos() {
     return `${tarea.nombreRecinto}${mesAnio ? `-${mesAnio}` : ''}-${tarea.codigo}${extension}`;
   };
 
+  const cargarVistaPrevia = async (tareaId) => {
+    const res = await api.get(`/documentos/tareas/${tareaId}/revision/vista-previa.pdf`, {
+      responseType: 'blob',
+    });
+    const url = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+    setVistaPreviaUrl((anterior) => {
+      if (anterior) URL.revokeObjectURL(anterior);
+      return url;
+    });
+  };
+
+  const abrirRevision = async (tarea = tareaSeleccionada) => {
+    if (!tarea) return;
+    setTareaSeleccionada(tarea);
+    setError('');
+    setCargandoRevision(true);
+    setPantallaRevision('cargando');
+    try {
+      const { data } = await api.get(`/documentos/tareas/${tarea.id}/revision`);
+      setRevision(data);
+      setFilasEditadas(data.filas || []);
+      await cargarVistaPrevia(tarea.id);
+      setPantallaRevision(data.informeFinalizado ? 'definitivo' : 'previa');
+    } catch (err) {
+      setPantallaRevision('');
+      setError(mensajeError(err));
+    } finally {
+      setCargandoRevision(false);
+    }
+  };
+
+  const cerrarRevision = () => {
+    setPantallaRevision('');
+    setVistaPreviaUrl((anterior) => {
+      if (anterior) URL.revokeObjectURL(anterior);
+      return '';
+    });
+  };
+
+  const abrirEditor = () => {
+    setFilasEditadas(revision?.filas || []);
+    setPantallaRevision('editor');
+  };
+
+  const cancelarEditor = () => {
+    setFilasEditadas(revision?.filas || []);
+    setPantallaRevision('previa');
+  };
+
+  const guardarValorizacion = async () => {
+    if (!window.confirm('¿Confirmas estos cambios en la valorización? Se guardarán como borrador para incorporarlos al informe.')) return;
+    setGuardandoRevision(true);
+    setError('');
+    try {
+      const { data } = await api.put(`/documentos/tareas/${tareaSeleccionada.id}/revision`, {
+        filas: filasEditadas,
+      });
+      setRevision(data);
+      setFilasEditadas(data.filas || []);
+      await cargarVistaPrevia(tareaSeleccionada.id);
+      setPantallaRevision('previa');
+    } catch (err) {
+      setError(mensajeError(err));
+    } finally {
+      setGuardandoRevision(false);
+    }
+  };
+
+  const generarInformeDefinitivo = async () => {
+    if (!window.confirm('¿Generar y guardar el informe definitivo con esta valorización? Después de generarlo, ya no se podrá editar.')) return;
+    setGenerandoInforme(true);
+    setError('');
+    try {
+      const { data } = await api.post(`/documentos/tareas/${tareaSeleccionada.id}/revision/finalizar`);
+      setRevision(data);
+      await cargarVistaPrevia(tareaSeleccionada.id);
+      setPantallaRevision('definitivo');
+    } catch (err) {
+      setError(mensajeError(err));
+    } finally {
+      setGenerandoInforme(false);
+    }
+  };
+
+  const descargarInformeFinal = async () => {
+    if (!tareaSeleccionada) return;
+    await descargar(`/documentos/tareas/${tareaSeleccionada.id}/informe-final.docx`,
+      nombreAlternativo(tareaSeleccionada, '.docx'));
+  };
+
+  const cambiarFila = (id, campo, valor) => {
+    setFilasEditadas((actuales) => actuales.map((fila) => fila.id === id ? { ...fila, [campo]: valor } : fila));
+  };
+
+  const colorCriticidad = (criticidad) => ({
+    GRAVE: '#fce4e4', MEDIA: '#fff0db', LEVE: '#e6f4ea',
+  }[criticidad] || '');
+
   return (
     <div>
       <h1 className="titulo-pagina">Documentos</h1>
-      <p className="subtitulo-pagina">Busca y descarga informes del sistema.</p>
+      <p className="subtitulo-pagina">Busca tareas finalizadas, revisa su valorización y aprueba el informe.</p>
 
       {error && <div className="error-banner">{error}</div>}
 
@@ -258,8 +371,8 @@ export default function Documentos() {
           tareas finalizadas
         </h3>
         <p className="descripcion">
-          Filtra por edificio, técnico, dirección o fecha de finalización. Puedes combinar varios
-          criterios y luego descarga el informe Word y la rendición Excel juntos en un archivo ZIP.
+          Filtra por edificio, técnico, dirección o fecha de finalización. Revisa la valorización y
+          el informe antes de generar el documento definitivo.
         </p>
         <form onSubmit={buscarInformes}>
           <div className="fila">
@@ -350,7 +463,7 @@ export default function Documentos() {
           <div className="fila-descarga">
             <button className="btn btn-primario" type="submit" disabled={cargandoTareas}>
               <Search size={18} />
-              {cargandoTareas ? 'Buscando…' : 'Buscar informes'}
+              {cargandoTareas ? 'Buscando…' : 'Buscar tarea'}
             </button>
             <button className="btn btn-secundario" type="button" onClick={limpiarFiltrosInformes}>
               <X size={18} /> Limpiar filtros
@@ -361,13 +474,13 @@ export default function Documentos() {
         {busquedaRealizada && (
           <div className="resultado-edificio">
             <div className="resultado-edificio-cabecera">
-              <strong>{tareasEdificio.length} informe(s) encontrado(s)</strong>
+              <strong>{tareasEdificio.length} tarea(s) encontrada(s)</strong>
             </div>
             {cargandoTareas ? (
               <p className="descripcion">Cargando mantenimientos…</p>
             ) : tareasEdificio.length ? (
               <>
-                <p className="descripcion">Selecciona una tarea para descargar juntos sus dos documentos.</p>
+                <p className="descripcion">Selecciona una tarea para revisar el Word y su valorización.</p>
                 <div className="lista-mantenimientos" role="radiogroup" aria-label="Mantenimientos del edificio">
                   {tareasEdificio.map((tarea) => (
                     <label
@@ -379,7 +492,11 @@ export default function Documentos() {
                         name="mantenimiento-seleccionado"
                         value={tarea.id}
                         checked={tareaSeleccionada?.id === tarea.id}
-                        onChange={() => setTareaSeleccionada(tarea)}
+                        onChange={() => {
+                          setTareaSeleccionada(tarea);
+                          setRevision(null);
+                          setVistaPreviaUrl((anterior) => { if (anterior) URL.revokeObjectURL(anterior); return ''; });
+                        }}
                       />
                       <span className="mantenimiento-detalle">
                         <strong>{tarea.nombreRecinto}</strong>
@@ -392,27 +509,120 @@ export default function Documentos() {
                 </div>
               </>
             ) : (
-              <p className="descripcion">No se encontraron informes con los filtros seleccionados.</p>
+              <p className="descripcion">No se encontraron tareas con los filtros seleccionados.</p>
             )}
           </div>
         )}
 
         <div className="fila-descarga">
-          <button
-            className="btn btn-primario"
-            onClick={() => tareaSeleccionada && descargar(
-              '/documentos/finalizada.zip',
-              nombreAlternativo(tareaSeleccionada, '.zip'),
-              { idTarea: tareaSeleccionada.codigo }
-            )}
-            disabled={!tareaSeleccionada || descargando === '/documentos/finalizada.zip'}
-          >
-            <Download size={18} />
-            {descargando === '/documentos/finalizada.zip' ? 'Preparando documentos…' : 'Descargar ambos (ZIP)'}
+          <button className="btn btn-primario" onClick={abrirRevision} disabled={!tareaSeleccionada || cargandoRevision}>
+            <FileText size={18} />
+            {cargandoRevision ? 'Preparando vista previa…' : 'Vista previa del informe'}
           </button>
+          {revision?.informeFinalizado && tareaSeleccionada?.id === revision?.tareaId && (
+            <button className="btn btn-secundario" onClick={descargarInformeFinal}>
+              <Download size={18} /> Descargar informe definitivo
+            </button>
+          )}
         </div>
-        {progresoDescarga?.ruta === '/documentos/finalizada.zip' && <IndicadorDescarga progreso={progresoDescarga} />}
       </section>
+
+      {!!pantallaRevision && (
+        <div className="revision-pantalla" role="dialog" aria-modal="true" aria-label="Revisión del informe">
+          <header className="revision-barra">
+            <button className="btn btn-secundario" onClick={pantallaRevision === 'editor' ? cancelarEditor : cerrarRevision}
+              disabled={pantallaRevision === 'cargando'}>
+              <ArrowLeft size={18} /> Volver
+            </button>
+            <div>
+              <strong>{pantallaRevision === 'editor' ? 'Valorización de servicios' : 'Vista previa del informe Word'}</strong>
+              <span>{tareaSeleccionada?.nombreRecinto} · {tareaSeleccionada?.codigo}</span>
+            </div>
+            <span className={`revision-estado${pantallaRevision === 'definitivo' ? ' definitivo' : ''}`}>
+              {pantallaRevision === 'definitivo' ? <><FileCheck2 size={15} /> Definitivo</> : 'Borrador de revisión'}
+            </span>
+          </header>
+          {error && <div className="revision-error" role="alert">{error}</div>}
+
+          {pantallaRevision === 'cargando' ? (
+            <div className="revision-cargando"><div className="spinner" />Preparando el informe y su vista previa…</div>
+          ) : pantallaRevision === 'editor' ? (
+            <>
+              <main className="revision-editor">
+                <div className="valorizacion-hoja">
+                  <h2>Rendicion de servicios</h2>
+                  <div className="valorizacion-scroll">
+                    <table className="tabla-valorizacion">
+                      <thead><tr>
+                        <th>Piso</th><th>Ubicación</th><th>Descripcion</th><th>Tipo de tablero</th>
+                        <th>Tamaño tablero</th><th>Observaciones</th><th>Nivel de criticidad</th><th>Valor reparación</th><th aria-label="Acciones" />
+                      </tr></thead>
+                      <tbody>
+                        {filasEditadas.map((fila) => (
+                          <tr key={fila.id} style={{ backgroundColor: colorCriticidad(fila.criticidad) }}>
+                            <td>{fila.piso}</td><td>{fila.ubicacion}</td><td>{fila.descripcion}</td>
+                            <td>{fila.tipoTablero}</td><td>{fila.tamanioTablero}</td>
+                            <td><textarea aria-label={`Observación ${fila.descripcion}`} value={fila.observacion} maxLength={3000}
+                              onChange={(e) => cambiarFila(fila.id, 'observacion', e.target.value)} rows={2} /></td>
+                            <td><select aria-label={`Criticidad ${fila.descripcion}`} value={fila.criticidad || ''}
+                              onChange={(e) => cambiarFila(fila.id, 'criticidad', e.target.value)}>
+                              <option value="">Seleccionar</option><option value="GRAVE">Grave</option>
+                              <option value="MEDIA">Observación media</option><option value="LEVE">Observación leve</option>
+                            </select></td>
+                            <td><input aria-label={`Valor de reparación ${fila.descripcion}`} type="number" min="0" step="0.01"
+                              value={fila.valorReparacion || ''} placeholder="—"
+                              onChange={(e) => cambiarFila(fila.id, 'valorReparacion', e.target.value)} /></td>
+                            <td><button className="icono-btn boton-eliminar-fila" title="Eliminar fila" aria-label="Eliminar fila"
+                              onClick={() => {
+                                if (window.confirm('¿Eliminar esta observación de la valorización?')) {
+                                  setFilasEditadas((actuales) => actuales.filter((item) => item.id !== fila.id));
+                                }
+                              }}>
+                              <Trash2 size={17} /></button></td>
+                          </tr>
+                        ))}
+                        {!filasEditadas.length && <tr><td colSpan="9" className="valorizacion-vacia">No quedan filas en la valorización.</td></tr>}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="valorizacion-nota">Los datos del tablero son de solo lectura. Puedes editar observaciones y valores de reparación, asignar criticidad o eliminar filas.</p>
+                </div>
+              </main>
+              <footer className="revision-acciones">
+                <button className="btn btn-secundario" onClick={cancelarEditor} disabled={guardandoRevision}><X size={18} /> Cancelar</button>
+                <button className="btn btn-primario" onClick={guardarValorizacion} disabled={guardandoRevision}>
+                  <Check size={18} /> {guardandoRevision ? 'Guardando…' : 'Guardar'}
+                </button>
+              </footer>
+            </>
+          ) : (
+            <>
+              <main className="revision-vista">
+                {vistaPreviaUrl ? <iframe title="Vista previa del documento Word" src={vistaPreviaUrl} />
+                  : <div className="revision-cargando">No se pudo cargar la vista previa.</div>}
+              </main>
+              <footer className="revision-acciones">
+                {pantallaRevision === 'definitivo' ? (
+                  <button className="btn btn-primario" onClick={descargarInformeFinal}><Download size={18} /> Descargar Word definitivo</button>
+                ) : revision?.estado === 'VALORIZACION_GUARDADA' ? (
+                  <>
+                    <button className="btn btn-secundario" onClick={cerrarRevision}><X size={18} /> Cancelar</button>
+                    <button className="btn btn-secundario" onClick={abrirEditor}><Pencil size={18} /> Editar valorización</button>
+                    <button className="btn btn-primario" onClick={generarInformeDefinitivo} disabled={generandoInforme}>
+                      <FileCheck2 size={18} /> {generandoInforme ? 'Generando…' : 'Generar informe'}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button className="btn btn-secundario" onClick={cerrarRevision}><X size={18} /> Cancelar</button>
+                    <button className="btn btn-primario" onClick={abrirEditor}><Pencil size={18} /> Revisar valorización</button>
+                  </>
+                )}
+              </footer>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
