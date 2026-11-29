@@ -78,16 +78,9 @@ object TableroDraftStore {
                 )
             }.getOrNull()
         }
-        // Los registros previos a la fecha de finalización reciben un orden estable de migración.
-        val antiguos = guardados.filter { it.terminado && it.fechaFinalizacion <= 0 }
-            .sortedWith(compareBy<Borrador>({ it.tipo }, { it.id }))
-            .mapIndexed { index, borrador -> "${borrador.tipo}|${borrador.id}" to index + 1L }.toMap()
-        val ordenados = guardados.map { borrador -> borrador.copy(
-            fechaFinalizacion = borrador.fechaFinalizacion.takeIf { fecha -> fecha > 0 }
-                ?: antiguos["${borrador.tipo}|${borrador.id}"] ?: Long.MAX_VALUE
-        ) }.sortedWith(compareBy<Borrador>(
-            { if (it.terminado) 0 else 1 },
-            { if (it.terminado) it.fechaFinalizacion else it.fechaCreacion.takeIf { fecha -> fecha > 0 } ?: Long.MAX_VALUE },
+        // El orden se fija al crear el borrador y no cambia al completarlo o editarlo.
+        val ordenados = guardados.sortedWith(compareBy<Borrador>(
+            { it.fechaCreacion.takeIf { fecha -> fecha > 0 } ?: it.fechaFinalizacion.takeIf { fecha -> fecha > 0 } ?: Long.MAX_VALUE },
             { it.id }
         ))
         val idsDuplicados = ordenados.groupBy(::firmaRegistro).values.flatMap { grupo ->
@@ -164,15 +157,25 @@ object TableroDraftStore {
         prefs.edit().also { editor -> prefs.all.keys.filter { it.startsWith(prefix) }.forEach(editor::remove) }.apply()
     }
 
+    private fun siguienteOrdenCreacion(tareaId: Int, tecnicoId: Int): Long {
+        val prefix = "draft_${tecnicoId}_${tareaId}_"
+        val ultimoOrden = prefs.all.entries.asSequence()
+            .filter { (key, raw) -> key.startsWith(prefix) && raw is String }
+            .mapNotNull { (_, raw) -> runCatching { JSONObject(raw as String).optLong("createdAt") }.getOrNull() }
+            .maxOrNull() ?: 0L
+        return maxOf(System.currentTimeMillis(), ultimoOrden + 1L)
+    }
+
     fun guardarTrifasico(tareaId: Int, st: TrifasicoState, inspectionId: String = st.inspectionId) {
-        val storageKey = key(tareaId, TYPE_TRIFASICO, inspectionId)
+        val tecnicoId = runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0
+        val storageKey = key(tareaId, TYPE_TRIFASICO, inspectionId, tecnicoId)
         val anterior = prefs.getString(storageKey, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
         val yaTerminado = anterior?.optBoolean("finished") == true
         val fechaFinalizacion = anterior?.optLong("finishedAt")?.takeIf { yaTerminado && it > 0 }
             ?: if (st.finished && !yaTerminado) System.currentTimeMillis() else null
         val json = jsonTrifasico(st)
             .put("finished", st.finished || yaTerminado)
-            .put("createdAt", anterior?.optLong("createdAt")?.takeIf { it > 0 } ?: System.currentTimeMillis())
+            .put("createdAt", anterior?.optLong("createdAt")?.takeIf { it > 0 } ?: siguienteOrdenCreacion(tareaId, tecnicoId))
             .put("duplicateConfirmed", anterior?.optBoolean("duplicateConfirmed") == true)
         if (fechaFinalizacion != null) json.put("finishedAt", fechaFinalizacion)
         prefs.edit().putString(storageKey, json.toString()).apply()
@@ -184,14 +187,15 @@ object TableroDraftStore {
     }
 
     fun guardarMonofasico(tareaId: Int, st: MonofasicoState, inspectionId: String = st.inspectionId) {
-        val storageKey = key(tareaId, TYPE_MONOFASICO, inspectionId)
+        val tecnicoId = runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0
+        val storageKey = key(tareaId, TYPE_MONOFASICO, inspectionId, tecnicoId)
         val anterior = prefs.getString(storageKey, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
         val yaTerminado = anterior?.optBoolean("finished") == true
         val fechaFinalizacion = anterior?.optLong("finishedAt")?.takeIf { yaTerminado && it > 0 }
             ?: if (st.finished && !yaTerminado) System.currentTimeMillis() else null
         val json = jsonMonofasico(st)
             .put("finished", st.finished || yaTerminado)
-            .put("createdAt", anterior?.optLong("createdAt")?.takeIf { it > 0 } ?: System.currentTimeMillis())
+            .put("createdAt", anterior?.optLong("createdAt")?.takeIf { it > 0 } ?: siguienteOrdenCreacion(tareaId, tecnicoId))
             .put("duplicateConfirmed", anterior?.optBoolean("duplicateConfirmed") == true)
         if (fechaFinalizacion != null) json.put("finishedAt", fechaFinalizacion)
         prefs.edit().putString(storageKey, json.toString()).apply()

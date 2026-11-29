@@ -1,14 +1,10 @@
 package com.aring.movil.ui.panel
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -116,7 +112,6 @@ private fun TarjetaTipoTablero(
 }
 
 @Composable
-@OptIn(ExperimentalFoundationApi::class)
 fun TableroSeleccion(
     tarea: Tarea,
     borradores: List<TableroDraftStore.Borrador> = emptyList(),
@@ -131,19 +126,19 @@ fun TableroSeleccion(
     BackHandler(onBack = onVolver)
     var tableroAEliminarId by rememberSaveable(tarea.id) { mutableStateOf<String?>(null) }
     var idsEliminados by rememberSaveable(tarea.id) { mutableStateOf("|") }
-    val completados = borradores.filter { it.terminado && "|${it.id}|" !in idsEliminados }
-    val enCurso = borradores.filterNot { it.terminado }
-    val ultimoCompletado = completados.maxWithOrNull(
-        compareBy<TableroDraftStore.Borrador>({ it.fechaFinalizacion }, { it.id })
-    )
-    val ultimoTableroRequester = remember { BringIntoViewRequester() }
+    val ordenadosPorCreacion = borradores.sortedWith(compareBy<TableroDraftStore.Borrador>(
+        { it.fechaCreacion.takeIf { fecha -> fecha > 0 } ?: it.fechaFinalizacion.takeIf { fecha -> fecha > 0 } ?: Long.MAX_VALUE },
+        { it.id }
+    ))
+    val numeroPorId = ordenadosPorCreacion.mapIndexed { index, tablero -> tablero.id to index + 1 }.toMap()
+    val tablerosVisibles = ordenadosPorCreacion.filterNot { "|${it.id}|" in idsEliminados }
 
-    LaunchedEffect(tarea.id, ultimoCompletado?.id, ultimoCompletado?.fechaFinalizacion) {
-        if (ultimoCompletado != null) {
-            // Espera a que el listado se mida antes de llevar el último tablero a pantalla.
-            withFrameNanos { }
-            ultimoTableroRequester.bringIntoView()
-        }
+    LaunchedEffect(tarea.id, borradores.map { it.id }) {
+        // Al abrir o volver a esta pantalla, deja a la vista el final de la lista
+        // y las opciones para crear otro tablero.
+        withFrameNanos { }
+        withFrameNanos { }
+        scrollState.scrollTo(scrollState.maxValue)
     }
 
     Column(
@@ -180,15 +175,17 @@ fun TableroSeleccion(
         )
         Spacer(Modifier.height(20.dp))
 
-        if (completados.isNotEmpty()) {
-            Text("Tableros realizados", fontWeight = FontWeight.Bold, color = TextoOscuro, fontSize = 16.sp)
+        if (tablerosVisibles.isNotEmpty()) {
+            Text("Tableros creados", fontWeight = FontWeight.Bold, color = TextoOscuro, fontSize = 16.sp)
             Spacer(Modifier.height(8.dp))
-            completados.forEachIndexed { index, b ->
+            tablerosVisibles.forEach { b ->
+                val numeroCreacion = numeroPorId[b.id] ?: 1
                 Tarjeta(
-                    modifier = if (b.id == ultimoCompletado?.id) {
-                        Modifier.bringIntoViewRequester(ultimoTableroRequester)
-                    } else Modifier,
-                    fondo = if (b.duplicado) Color(0xFFFFF7E6) else Color.White,
+                    fondo = when {
+                        b.duplicado -> Color(0xFFFFF7E6)
+                        !b.terminado -> Color(0xFFF2F6FF)
+                        else -> Color.White
+                    },
                     borde = if (b.duplicado) Color(0xFFF0B44C) else Color(0xFFE3E1EA)
                 ) {
                     Row(
@@ -196,6 +193,10 @@ fun TableroSeleccion(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f).clickable { onEditar(b) }.padding(vertical = 4.dp)) {
+                            if (!b.terminado) {
+                                Text("BORRADOR LOCAL", color = Color(0xFF355B91), fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                Spacer(Modifier.height(3.dp))
+                            }
                             if (b.duplicado) {
                                 Text(
                                     "DUPLICADO · REVISIÓN",
@@ -211,45 +212,25 @@ fun TableroSeleccion(
                                 color = TextoOscuro
                             )
                             Text(
-                                "Tablero ${index + 1}",
+                                "Tablero N°$numeroCreacion",
                                 fontFamily = FontFamily.SansSerif,
                                 color = TextoGris,
                                 fontSize = 11.sp
+                            )
+                            Text(
+                                "${if (b.tipo == TYPE_TRIFASICO) "Trifásico" else "Monofásico"} · ${b.ubicacion.ifBlank { "Ubicación pendiente" }} · Nivel ${b.nivel.ifBlank { "—" }}",
+                                color = TextoGris,
+                                fontSize = 12.sp
                             )
                         }
                         IconButton(onClick = { onEditar(b) }) {
                             Icon(Icons.Rounded.Edit, contentDescription = "Modificar tablero", tint = Violeta)
                         }
-                        IconButton(onClick = { tableroAEliminarId = b.id }) {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar tablero", tint = androidx.compose.ui.graphics.Color(0xFFC62828))
+                        if (b.terminado) {
+                            IconButton(onClick = { tableroAEliminarId = b.id }) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar tablero", tint = androidx.compose.ui.graphics.Color(0xFFC62828))
+                            }
                         }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-
-        if (enCurso.isNotEmpty()) {
-            Text("Tableros por continuar", fontWeight = FontWeight.Bold, color = TextoOscuro, fontSize = 16.sp)
-            Spacer(Modifier.height(8.dp))
-            enCurso.forEach { borrador ->
-                Tarjeta(fondo = Color(0xFFF2F6FF), borde = Color(0xFFC7D7F2)) {
-                    Column(
-                        Modifier.fillMaxWidth().clickable { onEditar(borrador) }.padding(4.dp)
-                    ) {
-                        Text("BORRADOR LOCAL", color = Color(0xFF355B91), fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            borrador.descripcion.ifBlank { "Tablero sin descripción" },
-                            fontWeight = FontWeight.Bold,
-                            color = TextoOscuro
-                        )
-                        Text(
-                            "${if (borrador.tipo == TYPE_TRIFASICO) "Trifásico" else "Monofásico"} · ${borrador.ubicacion.ifBlank { "Ubicación pendiente" }} · Nivel ${borrador.nivel.ifBlank { "—" }}",
-                            color = TextoGris,
-                            fontSize = 12.sp
-                        )
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -298,9 +279,9 @@ fun TableroSeleccion(
                 }
                 Spacer(Modifier.width(14.dp))
                 Column {
-                    Text("Tableros realizados", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextoGris)
+                    Text("Tableros finalizados", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = TextoGris)
                     Text(
-                        "${maxOf(tarea.tablerosRealizados, completados.size)}",
+                        "${tablerosVisibles.count { it.terminado }}",
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 26.sp,
                         color = TextoOscuro
