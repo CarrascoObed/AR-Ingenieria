@@ -10,8 +10,6 @@ import com.aring.movil.data.TableroExistente
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 
 class MonofasicoViewModel(private val tareaId: Int, private val inspectionId: String) {
