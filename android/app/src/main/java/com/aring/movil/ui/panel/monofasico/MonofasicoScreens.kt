@@ -12,12 +12,17 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import java.util.Locale
 import com.aring.movil.camera.OpenCamera
 import com.aring.movil.camera.PhotoBus
 import com.aring.movil.data.panel.esValorNumerico
 import com.aring.movil.data.panel.requiereValorNumerico
 import com.aring.movil.data.panel.ChecklistCommentSuggestions
 import com.aring.movil.data.panel.MonofasicoChecklistSuggestions
+import com.aring.movil.data.panel.TableroDraftStore
 import com.aring.movil.ui.panel.common.ChecklistCard
 import com.aring.movil.ui.panel.common.ChecklistObservationsSection
 import com.aring.movil.ui.panel.common.CollectPhotoResult
@@ -45,14 +50,29 @@ fun MonofasicoRegistroScreen(
 ) {
     val state by vm.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
-    var confirmarDuplicado by remember { mutableStateOf(false) }
-    val registroDuplicado = vm.tableroDuplicado(nombresServidor)
+    var nombreDuplicadoDetectado by remember { mutableStateOf("") }
+    var nombreDuplicadoConfirmado by remember { mutableStateOf("") }
+    val descripcionFocusRequester = remember { FocusRequester() }
+    fun normalizarNombre(value: String) = value.trim().replace("\\s+".toRegex(), " ").lowercase(Locale.ROOT)
+    fun verificarNombreDuplicado(): Boolean {
+        val nombre = state.registration.descripcion
+        val existeEnServidor = nombresServidor.any {
+            it.clientOperationId != state.inspectionId && TableroDraftStore.nombresIguales(it.descripcion, nombre)
+        }
+        return vm.descripcionDuplicada() || existeEnServidor
+    }
+    fun advertirSiDuplicado() {
+        val nombre = state.registration.descripcion
+        if (nombre.isNotBlank() && normalizarNombre(nombre) != nombreDuplicadoConfirmado && verificarNombreDuplicado()) {
+            nombreDuplicadoDetectado = nombre.trim()
+        }
+    }
     fun avanzar() {
         val result = vm.validate(1)
         if (!result.valid) {
             error = result.message
-        } else if (registroDuplicado) {
-            confirmarDuplicado = true
+        } else if (normalizarNombre(state.registration.descripcion) != nombreDuplicadoConfirmado && verificarNombreDuplicado()) {
+            nombreDuplicadoDetectado = state.registration.descripcion.trim()
         } else {
             onNext()
         }
@@ -66,7 +86,7 @@ fun MonofasicoRegistroScreen(
         content = {
             SectionTitle("Registro de mantenimiento preventivo")
             Spacing16()
-            FormTextField("Descripción", state.registration.descripcion) {
+            FormTextField("Descripción", state.registration.descripcion, modifier = Modifier.focusRequester(descripcionFocusRequester)) {
                 error = null
                 vm.setDescripcion(it)
             }
@@ -74,7 +94,8 @@ fun MonofasicoRegistroScreen(
             FormTextField(
                 "Ubicación",
                 state.registration.ubicacion,
-                sugerencias = ChecklistCommentSuggestions.ubicaciones
+                sugerencias = ChecklistCommentSuggestions.ubicaciones,
+                onFocusChange = { focused -> if (focused) advertirSiDuplicado() }
             ) { vm.setUbicacion(it) }
             Spacing12()
             FormTextField("Piso", state.registration.nivel, keyboardType = KeyboardType.Number) { vm.setNivel(it) }
@@ -83,20 +104,26 @@ fun MonofasicoRegistroScreen(
         },
         onNext = { avanzar() }
     )
-    if (confirmarDuplicado) {
+    if (nombreDuplicadoDetectado.isNotBlank()) {
         AlertDialog(
-            onDismissRequest = { confirmarDuplicado = false },
-            title = { Text("Posible tablero duplicado") },
-            text = { Text("Ya existe un tablero con el mismo tipo, descripción, ubicación y nivel. Puedes volver a revisar el registro o continuar si corresponde a otro tablero físico.") },
+            onDismissRequest = {
+                nombreDuplicadoDetectado = ""
+                descripcionFocusRequester.requestFocus()
+            },
+            title = { Text("Nombre de tablero ya existe") },
+            text = { Text("Ya hay un tablero llamado «$nombreDuplicadoDetectado» en esta tarea. ¿Deseas continuar de todos modos?") },
             confirmButton = {
                 Button(onClick = {
-                    confirmarDuplicado = false
+                    nombreDuplicadoConfirmado = normalizarNombre(nombreDuplicadoDetectado)
                     vm.marcarDuplicado()
-                    onNext()
-                }) { Text("Crear igualmente") }
+                    nombreDuplicadoDetectado = ""
+                }) { Text("Continuar") }
             },
             dismissButton = {
-                TextButton(onClick = { confirmarDuplicado = false }) { Text("Revisar registro") }
+                TextButton(onClick = {
+                    nombreDuplicadoDetectado = ""
+                    descripcionFocusRequester.requestFocus()
+                }) { Text("Cambiar nombre") }
             }
         )
     }

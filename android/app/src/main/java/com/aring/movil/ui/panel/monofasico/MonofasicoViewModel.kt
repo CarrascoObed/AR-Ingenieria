@@ -56,6 +56,13 @@ class MonofasicoViewModel(private val tareaId: Int, private val inspectionId: St
             tablerosServidor = tablerosServidor
         )
 
+    fun descripcionDuplicada(): Boolean = TableroDraftStore.hayDescripcionDuplicada(
+        tareaId = tareaId,
+        tipo = com.aring.movil.data.panel.TYPE_MONOFASICO,
+        inspectionId = inspectionId,
+        descripcion = state.value.registration.descripcion
+    )
+
     fun marcarDuplicado() = TableroDraftStore.marcarDuplicado(tareaId, com.aring.movil.data.panel.TYPE_MONOFASICO, inspectionId)
 
     fun setUbicacion(value: String) =

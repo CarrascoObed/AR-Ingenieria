@@ -179,6 +179,15 @@ object TableroDraftStore {
         return repetidoLocal || repetidoServidor
     }
 
+    fun hayDescripcionDuplicada(tareaId: Int, tipo: String, inspectionId: String, descripcion: String): Boolean {
+        if (descripcion.isBlank()) return false
+        val nombre = normalizarDescripcion(descripcion)
+        return listar(tareaId).any { tablero ->
+            !(tablero.tipo == tipo && tablero.id == inspectionId) &&
+                normalizarDescripcion(tablero.descripcion) == nombre
+        }
+    }
+
     private fun firmaRegistro(borrador: Borrador): String = firmaRegistro(
         borrador.tipo, borrador.descripcion, borrador.ubicacion, borrador.nivel, borrador.tamanioTablero
     )
@@ -197,6 +206,9 @@ object TableroDraftStore {
             .replace("\\p{M}+".toRegex(), "")
             .lowercase(Locale.ROOT)
             .replace("\\s+".toRegex(), " ")
+
+    fun nombresIguales(primero: String, segundo: String): Boolean =
+        primero.isNotBlank() && segundo.isNotBlank() && normalizarDescripcion(primero) == normalizarDescripcion(segundo)
 
     fun limpiar(tareaId: Int, tipo: String, inspectionId: String) { prefs.edit().remove(key(tareaId, tipo, inspectionId)).apply() }
     fun limpiarTarea(tareaId: Int, tecnicoId: Int = runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0) {

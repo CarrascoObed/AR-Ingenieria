@@ -322,6 +322,7 @@ fun FormTextField(
     placeholder: String? = null,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.Sentences,
     sugerencias: List<String> = emptyList(),
+    onFocusChange: (Boolean) -> Unit = {},
     onValueChange: (String) -> Unit
 ) {
     if (sugerencias.isNotEmpty()) {
@@ -331,6 +332,7 @@ fun FormTextField(
             value = value,
             sugerencias = sugerencias,
             onValueChange = onValueChange,
+            onFocusChange = onFocusChange,
             modifier = modifier,
             singleLine = true,
             minLines = 1,
@@ -345,7 +347,7 @@ fun FormTextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().onFocusChanged { onFocusChange(it.isFocused) },
         label = { Text(label) },
         placeholder = { if (placeholder != null) Text(placeholder, color = TextoGris) },
         singleLine = true,
@@ -442,13 +444,14 @@ private fun CampoTextoConSugerencias(
     value: String,
     sugerencias: List<String>,
     onValueChange: (String) -> Unit,
+    onFocusChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     singleLine: Boolean = false,
     minLines: Int = 2,
     maxLines: Int = 4,
     keyboardOptions: KeyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
 ) {
-    var expanded by remember(sugerencias) { mutableStateOf(sugerencias.isNotEmpty() && value.isBlank()) }
+    var expanded by remember(sugerencias) { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     Column(modifier.fillMaxWidth()) {
@@ -498,19 +501,6 @@ private fun CampoTextoConSugerencias(
                     }
                 }
             }
-        } else if (sugerencias.isNotEmpty()) {
-            TextButton(
-                onClick = {
-                    keyboardController?.hide()
-                    focusManager.clearFocus()
-                    expanded = true
-                },
-                modifier = Modifier.align(Alignment.End),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-            ) {
-                Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = Violeta)
-                Text("Ver sugerencias", color = Violeta, fontSize = 12.sp)
-            }
         }
         OutlinedTextField(
             value = value,
@@ -524,6 +514,7 @@ private fun CampoTextoConSugerencias(
                     // El foco se reserva para edición manual; el despliegue de sugerencias
                     // se controla desde el botón para no abrir el teclado accidentalmente.
                     if (focus.isFocused) expanded = false
+                    onFocusChange(focus.isFocused)
                 },
             label = { label?.let { Text(it) } },
             placeholder = { Text(placeholder) },
