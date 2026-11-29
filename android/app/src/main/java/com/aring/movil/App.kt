@@ -402,13 +402,19 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                             onVolverATareas = { volver() }
                         )
                     } else {
+                        val borradores = TableroDraftStore.listar(
+                            tarea.id,
+                            tecnico.id,
+                            tarea.codigo,
+                            tarea.fechaInicio
+                        )
                         TableroSeleccion(
                             tarea = tarea,
-                            borradores = TableroDraftStore.listar(tarea.id),
+                            borradores = borradores,
                             scrollState = tableroScrollState,
                             puedeFinalizar = tarea.esCabecera(tecnico.id),
                             onSeleccionarTipo = { tipo ->
-                                val cantidad = maxOf(tarea.tablerosRealizados, TableroDraftStore.listar(tarea.id).size)
+                                val cantidad = maxOf(tarea.tablerosRealizados, borradores.size)
                                 if (cantidad >= 100) {
                                     errorFinalizar = "Esta tarea alcanzó el límite de 100 tableros."
                                 } else {
@@ -502,7 +508,12 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                             errorFinalizar = "Solo el técnico responsable puede finalizar la tarea."
                             return@launch
                         }
-                        val borradores = TableroDraftStore.listar(tareaFinalizarId)
+                        val borradores = TableroDraftStore.listar(
+                            tareaFinalizarId,
+                            tecnico.id,
+                            tarea.codigo,
+                            tarea.fechaInicio
+                        )
                         if (borradores.isEmpty() && tarea.tablerosRealizados == 0 && OfflineSync.informes(tareaFinalizarId).isEmpty()) {
                             errorFinalizar = "Esta tarea no tiene tableros inspeccionados. Registre al menos uno antes de finalizar."
                             return@launch

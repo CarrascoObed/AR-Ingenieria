@@ -199,10 +199,12 @@ fun TableroSeleccion(
                                 fontSize = 11.sp
                             )
                         }
-                        if (b.terminado) {
-                            IconButton(onClick = { tableroAEliminarId = clave }) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar tablero", tint = androidx.compose.ui.graphics.Color(0xFFC62828))
-                            }
+                        IconButton(onClick = { tableroAEliminarId = clave }) {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = if (b.terminado) "Eliminar tablero" else "Descartar borrador",
+                                tint = androidx.compose.ui.graphics.Color(0xFFC62828)
+                            )
                         }
                     }
                 }
@@ -291,10 +293,14 @@ fun TableroSeleccion(
         }
     }
 
-    borradores.firstOrNull { claveTablero(it) == tableroAEliminarId && it.terminado }?.let { tablero ->
+    borradores.firstOrNull { claveTablero(it) == tableroAEliminarId }?.let { tablero ->
         ConfirmarDialog(
-            titulo = "Eliminar tablero",
-            mensaje = "¿Eliminar este tablero realizado? No se incluirá en el informe al cerrar la tarea.",
+            titulo = if (tablero.terminado) "Eliminar tablero" else "Descartar borrador",
+            mensaje = if (tablero.terminado) {
+                "¿Eliminar este tablero realizado? No se incluirá en el informe al cerrar la tarea."
+            } else {
+                "¿Descartar este borrador? Se eliminará el avance local de este tablero."
+            },
             confirmarTexto = "Eliminar",
             onConfirmar = {
                 onEliminar(tablero)

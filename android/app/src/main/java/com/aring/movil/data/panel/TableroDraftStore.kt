@@ -5,6 +5,10 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.Normalizer
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.util.Locale
 
 object TableroDraftStore {
@@ -41,6 +45,28 @@ object TableroDraftStore {
         return "draft_${tecnicoId}_${tareaId}_${tipo}_$inspectionId"
     }
 
+    private fun sessionKey(tareaId: Int, tecnicoId: Int) = "task_session_${tecnicoId}_${tareaId}"
+    private fun sessionStartKey(tareaId: Int, tecnicoId: Int) = "task_session_start_${tecnicoId}_${tareaId}"
+
+    fun activarSesion(tareaId: Int, tecnicoId: Int, codigoTarea: String, fechaInicio: String?) {
+        val codigo = codigoTarea.trim().uppercase(Locale.ROOT)
+        val identidadAnterior = prefs.getString(sessionKey(tareaId, tecnicoId), null)
+        val inicioAnterior = prefs.getLong(sessionStartKey(tareaId, tecnicoId), 0L)
+        val fechaMillis = fechaInicio?.let(::fechaAepochMillis)
+            ?: inicioAnterior.takeIf { it > 0L && identidadAnterior?.startsWith("$tareaId|$codigo|") == true }
+            ?: 0L
+        val identidad = "$tareaId|$codigo|${fechaMillis.takeIf { it > 0 } ?: fechaInicio.orEmpty().trim()}"
+        prefs.edit()
+            .putString(sessionKey(tareaId, tecnicoId), identidad)
+            .putLong(sessionStartKey(tareaId, tecnicoId), fechaMillis)
+            .apply()
+    }
+
+    private fun fechaAepochMillis(fecha: String): Long? =
+        runCatching { Instant.parse(fecha).toEpochMilli() }.getOrNull()
+            ?: runCatching { OffsetDateTime.parse(fecha).toInstant().toEpochMilli() }.getOrNull()
+            ?: runCatching { LocalDateTime.parse(fecha).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
+
     data class Borrador(
         val id: String,
         val tipo: String,
@@ -54,15 +80,34 @@ object TableroDraftStore {
         val duplicado: Boolean = false
     )
 
-    fun listar(tareaId: Int, tecnicoIdOverride: Int? = null): List<Borrador> {
+    fun listar(
+        tareaId: Int,
+        tecnicoIdOverride: Int? = null,
+        codigoTarea: String? = null,
+        fechaInicio: String? = null
+    ): List<Borrador> {
         limpiarIncompletos(tareaId)
         val tecnicoId = tecnicoIdOverride ?: runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0
+        if (codigoTarea != null) activarSesion(tareaId, tecnicoId, codigoTarea, fechaInicio)
+        val identidadSesion = prefs.getString(sessionKey(tareaId, tecnicoId), null)
+        val inicioSesion = prefs.getLong(sessionStartKey(tareaId, tecnicoId), 0L)
+        if (identidadSesion == null) return emptyList()
         val prefix = "draft_${tecnicoId}_${tareaId}_"
         val guardados = prefs.all.entries.mapNotNull { (k, raw) ->
             if (!k.startsWith(prefix) || raw !is String) return@mapNotNull null
             runCatching {
                 val p = k.removePrefix(prefix).split('_', limit = 2)
                 val json = JSONObject(raw)
+                val sesionGuardada = json.optString("taskSession")
+                if (sesionGuardada.isNotBlank() && sesionGuardada != identidadSesion) return@mapNotNull null
+                if (sesionGuardada.isBlank()) {
+                    val creada = json.optLong("createdAt")
+                    // Importa datos de versiones anteriores solo si nacieron durante
+                    // esta ejecución. Lo anterior queda archivado en preferencias.
+                    if (inicioSesion <= 0L || creada < inicioSesion - 60_000L) return@mapNotNull null
+                    json.put("taskSession", identidadSesion)
+                    prefs.edit().putString(k, json.toString()).apply()
+                }
                 val tipo = p[0]
                 Borrador(
                     id = p.getOrElse(1) { "legacy" },
@@ -103,12 +148,14 @@ object TableroDraftStore {
         val firma = firmaRegistro(tipo, descripcion, ubicacion, nivel, tamanioTablero)
         val tecnicoId = runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0
         val prefix = "draft_${tecnicoId}_${tareaId}_"
+        val sesionActual = prefs.getString(sessionKey(tareaId, tecnicoId), null)
         val repetidoLocal = prefs.all.entries.any { (key, raw) ->
             if (!key.startsWith(prefix) || raw !is String) return@any false
-            val id = key.removePrefix(prefix).split('_', limit = 2).getOrElse(1) { "legacy" }
-            if (id == inspectionId) return@any false
             runCatching {
                 JSONObject(raw).let { json ->
+                    if (sesionActual == null || json.optString("taskSession") != sesionActual) return@let false
+                    val id = key.removePrefix(prefix).split('_', limit = 2).getOrElse(1) { "legacy" }
+                    if (id == inspectionId) return@let false
                     firmaRegistro(
                         key.removePrefix(prefix).substringBefore('_'),
                         json.optString("descripcion"),
@@ -154,7 +201,10 @@ object TableroDraftStore {
     fun limpiar(tareaId: Int, tipo: String, inspectionId: String) { prefs.edit().remove(key(tareaId, tipo, inspectionId)).apply() }
     fun limpiarTarea(tareaId: Int, tecnicoId: Int = runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0) {
         val prefix = "draft_${tecnicoId}_${tareaId}_"
-        prefs.edit().also { editor -> prefs.all.keys.filter { it.startsWith(prefix) }.forEach(editor::remove) }.apply()
+        prefs.edit().also { editor ->
+            prefs.all.keys.filter { it.startsWith(prefix) }.forEach(editor::remove)
+            editor.remove(sessionKey(tareaId, tecnicoId)).remove(sessionStartKey(tareaId, tecnicoId))
+        }.apply()
     }
 
     private fun siguienteOrdenCreacion(tareaId: Int, tecnicoId: Int): Long {
@@ -177,13 +227,20 @@ object TableroDraftStore {
             .put("finished", st.finished || yaTerminado)
             .put("createdAt", anterior?.optLong("createdAt")?.takeIf { it > 0 } ?: siguienteOrdenCreacion(tareaId, tecnicoId))
             .put("duplicateConfirmed", anterior?.optBoolean("duplicateConfirmed") == true)
+        prefs.getString(sessionKey(tareaId, tecnicoId), null)?.let { json.put("taskSession", it) }
         if (fechaFinalizacion != null) json.put("finishedAt", fechaFinalizacion)
         prefs.edit().putString(storageKey, json.toString()).apply()
     }
 
     fun cargarTrifasico(tareaId: Int, inspectionId: String = "legacy", tecnicoIdOverride: Int? = null): TrifasicoState? {
         val raw = prefs.getString(key(tareaId, TYPE_TRIFASICO, inspectionId, tecnicoIdOverride), null) ?: return null
-        return runCatching { trifasicoDesdeJson(JSONObject(raw)).copy(inspectionId = inspectionId, finished = JSONObject(raw).optBoolean("finished")) }.getOrNull()
+        return runCatching {
+            val json = JSONObject(raw)
+            val tecnicoId = tecnicoIdOverride ?: runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0
+            val sesionActual = prefs.getString(sessionKey(tareaId, tecnicoId), null)
+            if (sesionActual != null && json.optString("taskSession") != sesionActual) return null
+            trifasicoDesdeJson(json).copy(inspectionId = inspectionId, finished = json.optBoolean("finished"))
+        }.getOrNull()
     }
 
     fun guardarMonofasico(tareaId: Int, st: MonofasicoState, inspectionId: String = st.inspectionId) {
@@ -197,13 +254,20 @@ object TableroDraftStore {
             .put("finished", st.finished || yaTerminado)
             .put("createdAt", anterior?.optLong("createdAt")?.takeIf { it > 0 } ?: siguienteOrdenCreacion(tareaId, tecnicoId))
             .put("duplicateConfirmed", anterior?.optBoolean("duplicateConfirmed") == true)
+        prefs.getString(sessionKey(tareaId, tecnicoId), null)?.let { json.put("taskSession", it) }
         if (fechaFinalizacion != null) json.put("finishedAt", fechaFinalizacion)
         prefs.edit().putString(storageKey, json.toString()).apply()
     }
 
     fun cargarMonofasico(tareaId: Int, inspectionId: String = "legacy", tecnicoIdOverride: Int? = null): MonofasicoState? {
         val raw = prefs.getString(key(tareaId, TYPE_MONOFASICO, inspectionId, tecnicoIdOverride), null) ?: return null
-        return runCatching { monofasicoDesdeJson(JSONObject(raw)).copy(inspectionId = inspectionId, finished = JSONObject(raw).optBoolean("finished")) }.getOrNull()
+        return runCatching {
+            val json = JSONObject(raw)
+            val tecnicoId = tecnicoIdOverride ?: runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0
+            val sesionActual = prefs.getString(sessionKey(tareaId, tecnicoId), null)
+            if (sesionActual != null && json.optString("taskSession") != sesionActual) return null
+            monofasicoDesdeJson(json).copy(inspectionId = inspectionId, finished = json.optBoolean("finished"))
+        }.getOrNull()
     }
 
     private fun fotosJson(fotos: List<PhotoSlot>): JSONArray = JSONArray().apply {
