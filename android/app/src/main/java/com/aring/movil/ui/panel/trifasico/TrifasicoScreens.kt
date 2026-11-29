@@ -9,15 +9,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.aring.movil.camera.OpenCamera
 import com.aring.movil.camera.PhotoBus
 import com.aring.movil.data.panel.esValorNumerico
 import com.aring.movil.data.panel.requiereValorNumerico
 import com.aring.movil.data.panel.ChecklistCommentSuggestions
 import com.aring.movil.data.panel.TrifasicoChecklistSuggestions
+import com.aring.movil.data.panel.MeasurementEvidenceMode
+import com.aring.movil.data.panel.TrifasicoMeasurementGroups
 import com.aring.movil.ui.panel.common.ChecklistCard
 import com.aring.movil.ui.panel.common.ChecklistObservationsSection
 import com.aring.movil.ui.panel.common.CollectPhotoResult
@@ -41,7 +46,8 @@ fun TrifasicoRegistroScreen(
     vm: TrifasicoViewModel,
     nombresServidor: List<com.aring.movil.data.TableroExistente> = emptyList(),
     onNext: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onStepSelected: (Int) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
@@ -61,6 +67,7 @@ fun TrifasicoRegistroScreen(
     PhaseScreen(
         step = 1,
         onBack = onBack,
+        onStepSelected = onStepSelected,
         topBarTitle = "Registro",
         content = {
             SectionTitle("Registro de mantenimiento preventivo")
@@ -115,7 +122,8 @@ fun TrifasicoEvidenciasPreviasScreen(
     vm: TrifasicoViewModel,
     onNext: () -> Unit,
     onBack: () -> Unit,
-    openCamera: OpenCamera
+    openCamera: OpenCamera,
+    onStepSelected: (Int) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
@@ -130,6 +138,7 @@ fun TrifasicoEvidenciasPreviasScreen(
     PhaseScreen(
         step = 2,
         onBack = onBack,
+        onStepSelected = onStepSelected,
         topBarTitle = "Evidencias previas",
         content = {
             SectionTitle("Evidencias previas")
@@ -177,7 +186,8 @@ fun TrifasicoVariablesScreen(
     vm: TrifasicoViewModel,
     onNext: () -> Unit,
     onBack: () -> Unit,
-    openCamera: OpenCamera
+    openCamera: OpenCamera,
+    onStepSelected: (Int) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
@@ -187,6 +197,8 @@ fun TrifasicoVariablesScreen(
         when (res.request.category) {
             PhotoBus.CATEGORY_MEASUREMENT ->
                 res.request.referenceId?.let { vm.setMeasurementPhoto(it, res.filePath) }
+            PhotoBus.CATEGORY_MEASUREMENT_GROUP ->
+                res.request.referenceId?.let { vm.setMeasurementGroupPhoto(it, res.filePath) }
             PhotoBus.CATEGORY_REAPRIETE -> vm.setReaprietePhoto(res.filePath)
             PhotoBus.CATEGORY_ASEO -> vm.setAseoPhoto(res.filePath)
         }
@@ -195,12 +207,57 @@ fun TrifasicoVariablesScreen(
     PhaseScreen(
         step = 3,
         onBack = onBack,
+        onStepSelected = onStepSelected,
         topBarTitle = "Variables a medir",
         content = {
             SectionTitle("Variables a medir")
-            SectionSubtitle("Registre cada variable y tome UNA fotografía por variable.")
+            SectionSubtitle("Elija una foto para cada valor o una foto común para cada grupo de tres mediciones.")
             Spacing16()
+            androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = state.measurementEvidenceMode == MeasurementEvidenceMode.GRUPAL,
+                    onClick = { vm.setMeasurementEvidenceMode(MeasurementEvidenceMode.GRUPAL) },
+                    modifier = Modifier.weight(1f),
+                    label = { Text("Una foto para 3") }
+                )
+                FilterChip(
+                    selected = state.measurementEvidenceMode == MeasurementEvidenceMode.INDIVIDUAL,
+                    onClick = { vm.setMeasurementEvidenceMode(MeasurementEvidenceMode.INDIVIDUAL) },
+                    modifier = Modifier.weight(1f),
+                    label = { Text("Una foto por valor") }
+                )
+            }
+            Spacing12()
+            if (state.measurementEvidenceMode == MeasurementEvidenceMode.GRUPAL) {
+                TrifasicoMeasurementGroups.all.forEach { group ->
+                    val groupPhoto = state.measurementGroupPhotos[group.id]
+                    val tomarFotoGrupo = {
+                        val incompleta = state.measurements.firstOrNull {
+                            it.variableId in group.measurementIds && requiereValorNumerico(it.unit) && !esValorNumerico(it.value)
+                        }
+                        if (incompleta == null) {
+                            error = null
+                            openCamera(3, PhotoBus.CATEGORY_MEASUREMENT_GROUP, group.id, -1, group.title)
+                        } else {
+                            error = "Ingrese un valor numérico para ${incompleta.label} antes de tomar la foto del grupo."
+                        }
+                    }
+                    PhotoSlotCard(
+                        title = group.title,
+                        subtitle = "Una evidencia para los tres valores",
+                        path = groupPhoto,
+                        onTakePhoto = tomarFotoGrupo,
+                        onViewPhoto = { groupPhoto?.let { viewPhotoPath = it } },
+                        onRetakePhoto = tomarFotoGrupo,
+                        onPhotoEdited = { vm.setMeasurementGroupPhoto(group.id, it) },
+                        onPhotoDeleted = { vm.setMeasurementGroupPhoto(group.id, null) }
+                    )
+                    Spacing12()
+                }
+            }
             state.measurements.forEach { measurement ->
+                val usaFotoDeGrupo = state.measurementEvidenceMode == MeasurementEvidenceMode.GRUPAL &&
+                    TrifasicoMeasurementGroups.groupFor(measurement.variableId) != null
                 MeasurementCard(
                     label = measurement.label,
                     unit = measurement.unit,
@@ -232,6 +289,7 @@ fun TrifasicoVariablesScreen(
                         vm.setMeasurementPhoto(measurement.variableId, nuevaRuta)
                     },
                     onPhotoDeleted = { vm.setMeasurementPhoto(measurement.variableId, null) },
+                    showPhoto = !usaFotoDeGrupo,
                 )
                 Spacing12()
             }
@@ -316,7 +374,8 @@ fun TrifasicoChecklistScreen(
     vm: TrifasicoViewModel,
     onNext: () -> Unit,
     onBack: () -> Unit,
-    openCamera: OpenCamera
+    openCamera: OpenCamera,
+    onStepSelected: (Int) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
@@ -339,6 +398,7 @@ fun TrifasicoChecklistScreen(
     PhaseScreen(
         step = 4,
         onBack = onBack,
+        onStepSelected = onStepSelected,
         topBarTitle = "Checklist",
         content = {
             SectionTitle("Checklist de inspección")
@@ -394,13 +454,15 @@ fun TrifasicoChecklistScreen(
 fun TrifasicoObservacionesScreen(
     vm: TrifasicoViewModel,
     onBack: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    onStepSelected: (Int) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
 
     PhaseScreen(
         step = 5,
         onBack = onBack,
+        onStepSelected = onStepSelected,
         topBarTitle = "Observaciones",
         content = {
             SectionTitle("Observaciones")

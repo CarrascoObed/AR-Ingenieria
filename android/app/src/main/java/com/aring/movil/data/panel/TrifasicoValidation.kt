@@ -33,7 +33,10 @@ object TrifasicoValidation {
 
     private fun validateVariables(state: TrifasicoState): ValidationResult {
         state.measurements.forEach { m ->
-            if (m.photoPath == null) {
+            val group = TrifasicoMeasurementGroups.groupFor(m.variableId)
+            val hasGroupPhoto = state.measurementEvidenceMode == MeasurementEvidenceMode.GRUPAL &&
+                group?.let { state.measurementGroupPhotos[it.id] != null } == true
+            if (!hasGroupPhoto && m.photoPath == null) {
                 return ValidationResult.fail("Debe tomar la fotografía de ${m.label}")
             }
             if (requiereValorNumerico(m.unit) && !esValorNumerico(m.value)) {

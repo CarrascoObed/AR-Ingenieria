@@ -5,6 +5,7 @@ package com.aring.movil.ui.panel.common
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -174,7 +175,12 @@ fun PrimaryButton(
 }
 
 @Composable
-fun ProgressStepper(currentStep: Int, labels: List<String>, modifier: Modifier = Modifier) {
+fun ProgressStepper(
+    currentStep: Int,
+    labels: List<String>,
+    modifier: Modifier = Modifier,
+    onStepSelected: ((Int) -> Unit)? = null
+) {
     Column(modifier) {
         Text(
             text = "Paso $currentStep de ${labels.size}",
@@ -197,7 +203,12 @@ fun ProgressStepper(currentStep: Int, labels: List<String>, modifier: Modifier =
                     isDone -> VioletaClaro
                     else -> BordeSuave
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = Modifier.clickable(enabled = onStepSelected != null) {
+                        onStepSelected?.invoke(step)
+                    },
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Box(
                         modifier = Modifier
                             .size(28.dp)
@@ -239,6 +250,7 @@ fun ProgressStepper(currentStep: Int, labels: List<String>, modifier: Modifier =
 fun PhaseScreen(
     step: Int,
     onBack: () -> Unit,
+    onStepSelected: ((Int) -> Unit)? = null,
     topBarTitle: String,
     content: @Composable ColumnScope.() -> Unit,
     footer: @Composable ColumnScope.() -> Unit = {}
@@ -277,7 +289,7 @@ fun PhaseScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
-            ProgressStepper(step, StepLabels)
+            ProgressStepper(step, StepLabels, onStepSelected = onStepSelected)
             Spacer(Modifier.height(16.dp))
             content()
         }
@@ -787,6 +799,7 @@ fun MeasurementCard(
     onPhotoDeleted: () -> Unit = {},
     showValueInput: Boolean = true,
     showError: Boolean = false,
+    showPhoto: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -839,8 +852,10 @@ fun MeasurementCard(
                     Text("Requerido", color = RojoError, fontSize = 12.sp)
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            PhotoSection(photoPath, onTakePhoto, onViewPhoto, onRetakePhoto, onPhotoEdited, onPhotoDeleted)
+            if (showPhoto) {
+                Spacer(Modifier.height(12.dp))
+                PhotoSection(photoPath, onTakePhoto, onViewPhoto, onRetakePhoto, onPhotoEdited, onPhotoDeleted)
+            }
         }
     }
 }

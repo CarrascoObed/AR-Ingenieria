@@ -259,6 +259,8 @@ object TableroDraftStore {
         o.put("aseoFoto", st.aseoPhoto.orEmpty())
         o.put("previousPhotos", fotosJson(st.previousPhotos))
         o.put("mediciones", medicionesJson(st.measurements.map { Triple(it.variableId, it.value, it.photoPath) }))
+        o.put("measurementEvidenceMode", st.measurementEvidenceMode.name)
+        o.put("measurementGroupPhotos", JSONObject(st.measurementGroupPhotos))
         o.put("checklistSchemaVersion", 3)
         o.put("checklist", checklistJson(st.checklist.map { ChecklistDraft(it.itemId, it.status, it.photoPaths, it.observation) }))
         return o
@@ -347,6 +349,14 @@ object TableroDraftStore {
                 val d = mediciones[m.variableId]
                 m.copy(value = d?.first ?: "", photoPath = d?.second)
             },
+            measurementEvidenceMode = runCatching {
+                MeasurementEvidenceMode.valueOf(o.optString("measurementEvidenceMode", MeasurementEvidenceMode.INDIVIDUAL.name))
+            }.getOrDefault(MeasurementEvidenceMode.INDIVIDUAL),
+            measurementGroupPhotos = o.optJSONObject("measurementGroupPhotos")?.let { fotos ->
+                TrifasicoMeasurementGroups.all.mapNotNull { group ->
+                    fotos.optString(group.id).takeIf { it.isNotBlank() }?.let { group.id to it }
+                }.toMap()
+            }.orEmpty(),
             reaprietePhoto = o.optString("reaprieteFoto").ifEmpty { null },
             aseoPhoto = o.optString("aseoFoto").ifEmpty { null },
             checklist = base.checklist.map { c ->

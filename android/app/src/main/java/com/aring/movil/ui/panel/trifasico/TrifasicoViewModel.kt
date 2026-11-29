@@ -4,6 +4,7 @@ import com.aring.movil.data.panel.ChecklistStatus
 import com.aring.movil.data.panel.TableroDraftStore
 import com.aring.movil.data.panel.PhotoSlot
 import com.aring.movil.data.panel.TrifasicoState
+import com.aring.movil.data.panel.MeasurementEvidenceMode
 import com.aring.movil.data.panel.TrifasicoValidation
 import com.aring.movil.data.panel.ValidationResult
 import com.aring.movil.data.TableroExistente
@@ -96,6 +97,16 @@ class TrifasicoViewModel(private val tareaId: Int, private val inspectionId: Str
                     if (it.variableId == variableId) it.copy(photoPath = path) else it
                 }
             )
+        }
+
+    fun setMeasurementEvidenceMode(mode: MeasurementEvidenceMode) =
+        cambiar { it.copy(measurementEvidenceMode = mode) }
+
+    fun setMeasurementGroupPhoto(groupId: String, path: String?) =
+        cambiar { st ->
+            st.copy(measurementGroupPhotos = st.measurementGroupPhotos.toMutableMap().apply {
+                if (path == null) remove(groupId) else put(groupId, path)
+            })
         }
 
     fun setReaprietePhoto(path: String?) = cambiar { it.copy(reaprietePhoto = path) }

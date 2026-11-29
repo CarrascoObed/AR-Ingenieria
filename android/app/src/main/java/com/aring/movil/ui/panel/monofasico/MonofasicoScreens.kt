@@ -40,7 +40,8 @@ fun MonofasicoRegistroScreen(
     vm: MonofasicoViewModel,
     nombresServidor: List<com.aring.movil.data.TableroExistente> = emptyList(),
     onNext: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onStepSelected: (Int) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
@@ -60,6 +61,7 @@ fun MonofasicoRegistroScreen(
     PhaseScreen(
         step = 1,
         onBack = onBack,
+        onStepSelected = onStepSelected,
         topBarTitle = "Registro",
         content = {
             SectionTitle("Registro de mantenimiento preventivo")
@@ -109,7 +111,8 @@ fun MonofasicoEvidenciasPreviasScreen(
     vm: MonofasicoViewModel,
     onNext: () -> Unit,
     onBack: () -> Unit,
-    openCamera: OpenCamera
+    openCamera: OpenCamera,
+    onStepSelected: (Int) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
@@ -124,6 +127,7 @@ fun MonofasicoEvidenciasPreviasScreen(
     PhaseScreen(
         step = 2,
         onBack = onBack,
+        onStepSelected = onStepSelected,
         topBarTitle = "Evidencias previas",
         content = {
             SectionTitle("Evidencias previas")
@@ -171,7 +175,8 @@ fun MonofasicoVariablesScreen(
     vm: MonofasicoViewModel,
     onNext: () -> Unit,
     onBack: () -> Unit,
-    openCamera: OpenCamera
+    openCamera: OpenCamera,
+    onStepSelected: (Int) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
@@ -189,6 +194,7 @@ fun MonofasicoVariablesScreen(
     PhaseScreen(
         step = 3,
         onBack = onBack,
+        onStepSelected = onStepSelected,
         topBarTitle = "Variables a medir",
         content = {
             SectionTitle("Variables a medir")
@@ -310,7 +316,8 @@ fun MonofasicoChecklistScreen(
     vm: MonofasicoViewModel,
     onNext: () -> Unit,
     onBack: () -> Unit,
-    openCamera: OpenCamera
+    openCamera: OpenCamera,
+    onStepSelected: (Int) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
@@ -333,6 +340,7 @@ fun MonofasicoChecklistScreen(
     PhaseScreen(
         step = 4,
         onBack = onBack,
+        onStepSelected = onStepSelected,
         topBarTitle = "Checklist",
         content = {
             SectionTitle("Checklist de inspección")
@@ -389,13 +397,15 @@ fun MonofasicoChecklistScreen(
 fun MonofasicoObservacionesScreen(
     vm: MonofasicoViewModel,
     onBack: () -> Unit,
-    onNext: () -> Unit
+    onNext: () -> Unit,
+    onStepSelected: (Int) -> Unit = {}
 ) {
     val state by vm.state.collectAsState()
 
     PhaseScreen(
         step = 5,
         onBack = onBack,
+        onStepSelected = onStepSelected,
         topBarTitle = "Observaciones",
         content = {
             SectionTitle("Observaciones")

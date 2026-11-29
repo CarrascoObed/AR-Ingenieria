@@ -17,6 +17,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -97,11 +99,26 @@ fun TableroFlujo(
     var guardando by remember { mutableStateOf(false) }
     var errorGuardado by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val nombresServidor = emptyList<TableroExistente>()
     var sub by rememberSaveable(stateSaver = SubPantallaSaver) {
         mutableStateOf<SubPantalla>(SubPantalla.Registro)
     }
     var fasePrevia by rememberSaveable { mutableIntStateOf(2) }
+
+    val seleccionarEtapa: (Int) -> Unit = { step ->
+        keyboardController?.hide()
+        focusManager.clearFocus(force = true)
+        sub = when (step) {
+            1 -> SubPantalla.Registro
+            2 -> SubPantalla.EvidenciasPrevias
+            3 -> SubPantalla.Variables
+            4 -> SubPantalla.Checklist
+            5 -> SubPantalla.Observaciones
+            else -> SubPantalla.GuardarCambios
+        }
+    }
 
     val openCamera: OpenCamera = { phase, category, referenceId, slotIndex, label ->
         fasePrevia = phase
@@ -138,14 +155,16 @@ fun TableroFlujo(
                     vm = trifasicoVm,
                     nombresServidor = nombresServidor,
                     onNext = { sub = SubPantalla.EvidenciasPrevias },
-                    onBack = onVolver
+                    onBack = onVolver,
+                    onStepSelected = seleccionarEtapa
                 )
             } else {
                 MonofasicoRegistroScreen(
                     vm = monofasicoVm,
                     nombresServidor = nombresServidor,
                     onNext = { sub = SubPantalla.EvidenciasPrevias },
-                    onBack = onVolver
+                    onBack = onVolver,
+                    onStepSelected = seleccionarEtapa
                 )
             }
         }
@@ -156,14 +175,16 @@ fun TableroFlujo(
                     vm = trifasicoVm,
                     onNext = { sub = SubPantalla.Variables },
                     onBack = onVolver,
-                    openCamera = openCamera
+                    openCamera = openCamera,
+                    onStepSelected = seleccionarEtapa
                 )
             } else {
                 MonofasicoEvidenciasPreviasScreen(
                     vm = monofasicoVm,
                     onNext = { sub = SubPantalla.Variables },
                     onBack = onVolver,
-                    openCamera = openCamera
+                    openCamera = openCamera,
+                    onStepSelected = seleccionarEtapa
                 )
             }
         }
@@ -174,14 +195,16 @@ fun TableroFlujo(
                     vm = trifasicoVm,
                     onNext = { sub = SubPantalla.Checklist },
                     onBack = onVolver,
-                    openCamera = openCamera
+                    openCamera = openCamera,
+                    onStepSelected = seleccionarEtapa
                 )
             } else {
                 MonofasicoVariablesScreen(
                     vm = monofasicoVm,
                     onNext = { sub = SubPantalla.Checklist },
                     onBack = onVolver,
-                    openCamera = openCamera
+                    openCamera = openCamera,
+                    onStepSelected = seleccionarEtapa
                 )
             }
         }
@@ -192,14 +215,16 @@ fun TableroFlujo(
                     vm = trifasicoVm,
                     onNext = { sub = SubPantalla.Observaciones },
                     onBack = onVolver,
-                    openCamera = openCamera
+                    openCamera = openCamera,
+                    onStepSelected = seleccionarEtapa
                 )
             } else {
                 MonofasicoChecklistScreen(
                     vm = monofasicoVm,
                     onNext = { sub = SubPantalla.Observaciones },
                     onBack = onVolver,
-                    openCamera = openCamera
+                    openCamera = openCamera,
+                    onStepSelected = seleccionarEtapa
                 )
             }
         }
@@ -209,13 +234,15 @@ fun TableroFlujo(
                 TrifasicoObservacionesScreen(
                     vm = trifasicoVm,
                     onBack = onVolver,
-                    onNext = { sub = SubPantalla.GuardarCambios }
+                    onNext = { sub = SubPantalla.GuardarCambios },
+                    onStepSelected = seleccionarEtapa
                 )
             } else {
                 MonofasicoObservacionesScreen(
                     vm = monofasicoVm,
                     onBack = onVolver,
-                    onNext = { sub = SubPantalla.GuardarCambios }
+                    onNext = { sub = SubPantalla.GuardarCambios },
+                    onStepSelected = seleccionarEtapa
                 )
             }
         }
@@ -230,7 +257,8 @@ fun TableroFlujo(
                 modificado = modificado,
                 guardando = guardando,
                 error = errorGuardado,
-                onBack = { sub = SubPantalla.Observaciones }
+                onBack = { sub = SubPantalla.Observaciones },
+                onStepSelected = seleccionarEtapa
             ) {
                 scope.launch {
                     val validacionPendiente = (1..4).asSequence()
@@ -269,9 +297,10 @@ private fun GuardarCambiosScreen(
     guardando: Boolean,
     error: String?,
     onBack: () -> Unit,
+    onStepSelected: (Int) -> Unit,
     onSave: () -> Unit
 ) {
-    PhaseScreen(step = 6, onBack = onBack, topBarTitle = titulo, content = {
+    PhaseScreen(step = 6, onBack = onBack, onStepSelected = onStepSelected, topBarTitle = titulo, content = {
         SectionTitle(titulo)
         SectionSubtitle("Revisa los datos del tablero y guarda la versión actual.")
         Card(Modifier.padding(top = 12.dp)) {

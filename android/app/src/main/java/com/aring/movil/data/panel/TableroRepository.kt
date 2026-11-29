@@ -12,7 +12,7 @@ object TableroRepository {
         root.put("clientOperationId", st.inspectionId)
         root.put("fechaRealizacion", Instant.now().toString())
         root.put("tamanioTablero", st.registration.tamanioTablero)
-        root.put("mediciones", medicionesTrifasicas(st.measurements))
+        root.put("mediciones", medicionesTrifasicas(st))
         root.put("checklist", checklistTrifasico(st.checklist))
         root.put("imagenes", imagenes(
             st.previousPhotos,
@@ -58,15 +58,19 @@ object TableroRepository {
         return root
     }
 
-    private fun medicionesTrifasicas(items: List<TrifasicoMeasurement>): JSONArray {
+    private fun medicionesTrifasicas(state: TrifasicoState): JSONArray {
         val arr = JSONArray()
-        items.forEach { m ->
+        state.measurements.forEach { m ->
             val o = JSONObject()
             o.put("variableId", m.variableId)
             o.put("label", m.label)
             o.put("unit", m.unit)
             o.put("valor", m.value)
-            ApiService.fotoBase64(m.photoPath)?.let { o.put("fotoBase64", it) }
+            val group = TrifasicoMeasurementGroups.groupFor(m.variableId)
+            val path = if (state.measurementEvidenceMode == MeasurementEvidenceMode.GRUPAL && group != null) {
+                state.measurementGroupPhotos[group.id]
+            } else m.photoPath
+            ApiService.fotoBase64(path)?.let { o.put("fotoBase64", it) }
             arr.put(o)
         }
         return arr
