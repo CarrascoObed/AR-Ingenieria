@@ -897,20 +897,16 @@ public class DocumentoService {
                 {"Nivel", texto(informe.getNivel()).isBlank() ? "No registrado" : texto(informe.getNivel())},
                 {"Tipo de tablero", informe.getTipoTablero() == null ? "No registrado" : informe.getTipoTablero().getEtiqueta()},
                 {"Fecha y hora", informe.getFechaCreacion() == null ? "No registrada" : FORMATO_FECHA.format(informe.getFechaCreacion())},
-                {"Responsable del registro", responsableMantenimiento(informe, tarea)},
                 {"Equipo técnico de la tarea", equipoTecnicoTarea(tarea)},
         });
 
         agregarTablaMedicionesYChecklist(document, informe);
 
-        saltoPagina(document);
-
-        tituloAuxiliar(document, "Observaciones generales");
         List<ObservacionTablero> observaciones = new ArrayList<>(informe.getObservaciones());
         observaciones.sort(Comparator.comparingInt(ObservacionTablero::getOrden));
-        if (observaciones.isEmpty()) {
-            parrafoCuerpo(document, "Sin observaciones registradas.");
-        } else {
+        observaciones.removeIf(observacion -> texto(observacion.getTexto()).isBlank());
+        if (!observaciones.isEmpty()) {
+            tituloAuxiliar(document, "Observaciones generales");
             for (ObservacionTablero observacion : observaciones) {
                 parrafoListaConGuion(document, observacion.getTexto());
             }
@@ -954,8 +950,11 @@ public class DocumentoService {
 
         List<ChecklistTablero> checklist = new ArrayList<>(informe.getChecklist());
         checklist.sort(Comparator.comparingLong(item -> item.getId() == null ? 0L : item.getId()));
-        int cantidadFilas = Math.max(filasMediciones.size(), checklist.size());
-        XWPFTable tabla = document.createTable(cantidadFilas + 2, 4);
+        int corteChecklist = (checklist.size() + 1) / 2;
+        List<ChecklistTablero> checklistIzquierdo = checklist.subList(0, corteChecklist);
+        List<ChecklistTablero> checklistDerecho = checklist.subList(corteChecklist, checklist.size());
+        int cantidadFilas = Math.max(filasMediciones.size(), Math.max(checklistIzquierdo.size(), checklistDerecho.size()));
+        XWPFTable tabla = document.createTable(cantidadFilas + 2, 6);
         tabla.setWidth("100%");
         tabla.setTableAlignment(TableRowAlign.LEFT);
         CTTblPr tblPr = tabla.getCTTbl().getTblPr();
@@ -974,22 +973,22 @@ public class DocumentoService {
             borde.setColor("C9CFE0");
         }
 
-        String[] anchos = {"3400", "1100", "4800", "1500"};
+        String[] anchos = {"2700", "900", "2800", "800", "2800", "800"};
         XWPFTableRow encabezados = tabla.getRow(0);
         encabezados.getCtRow().addNewTrPr().addNewCantSplit();
-        String[] titulos = {"Variables medidas", "", "Checklist de inspección", ""};
-        for (int columna = 0; columna < 4; columna++) {
+        String[] titulos = {"Variables medidas", "", "Checklist de inspección (1/2)", "", "Checklist de inspección (2/2)", ""};
+        for (int columna = 0; columna < 6; columna++) {
             configurarCeldaTablaCompacta(encabezados.getCell(columna), titulos[columna],
-                    "4B2495", "FFFFFF", true, columna == 1 || columna == 3,
+                    "4B2495", "FFFFFF", true, columna == 1 || columna == 3 || columna == 5,
                     anchos[columna], 11);
         }
 
         XWPFTableRow subencabezados = tabla.getRow(1);
         subencabezados.getCtRow().addNewTrPr().addNewCantSplit();
-        String[] titulosColumnas = {"Variable", "Valor", "Punto revisado", "Resultado"};
-        for (int columna = 0; columna < 4; columna++) {
+        String[] titulosColumnas = {"Variable", "Valor", "Punto revisado", "Resultado", "Punto revisado", "Resultado"};
+        for (int columna = 0; columna < 6; columna++) {
             configurarCeldaTablaCompacta(subencabezados.getCell(columna), titulosColumnas[columna],
-                    "EDF1F9", "1B6DC1", true, columna == 1 || columna == 3,
+                    "EDF1F9", "1B6DC1", true, columna == 1 || columna == 3 || columna == 5,
                     anchos[columna], 9);
         }
 
@@ -1010,32 +1009,41 @@ public class DocumentoService {
                         false, false, anchos[1], 9);
             }
 
-            if (filaIndice < checklist.size()) {
-                ChecklistTablero item = checklist.get(filaIndice);
-                String estado = estadoChecklist(item.getStatus());
-                String fondoEstado = switch (estado) {
-                    case "OK" -> "E5F4EA";
-                    case "C/R" -> "FFF1D6";
-                    case "N/A" -> "EEF0F4";
-                    default -> fondo;
-                };
-                String colorEstado = switch (estado) {
-                    case "OK" -> "187443";
-                    case "C/R" -> "9A5B00";
-                    case "N/A" -> "626B7A";
-                    default -> "333333";
-                };
-                configurarCeldaTablaCompacta(fila.getCell(2), texto(item.getLabel()), fondo,
-                        "333333", false, false, anchos[2], 9);
-                configurarCeldaTablaCompacta(fila.getCell(3), estado, fondoEstado,
-                        colorEstado, true, true, anchos[3], 9);
-            } else {
-                configurarCeldaTablaCompacta(fila.getCell(2), "", "FFFFFF", "333333",
-                        false, false, anchos[2], 9);
-                configurarCeldaTablaCompacta(fila.getCell(3), "", "FFFFFF", "333333",
-                        false, false, anchos[3], 9);
-            }
+            configurarCeldaChecklist(fila, 2, 3,
+                    filaIndice < checklistIzquierdo.size() ? checklistIzquierdo.get(filaIndice) : null,
+                    fondo, anchos);
+            configurarCeldaChecklist(fila, 4, 5,
+                    filaIndice < checklistDerecho.size() ? checklistDerecho.get(filaIndice) : null,
+                    fondo, anchos);
         }
+    }
+
+    private void configurarCeldaChecklist(XWPFTableRow fila, int columnaEtiqueta, int columnaResultado,
+                                          ChecklistTablero item, String fondo, String[] anchos) {
+        if (item == null) {
+            configurarCeldaTablaCompacta(fila.getCell(columnaEtiqueta), "", "FFFFFF", "333333",
+                    false, false, anchos[columnaEtiqueta], 9);
+            configurarCeldaTablaCompacta(fila.getCell(columnaResultado), "", "FFFFFF", "333333",
+                    false, false, anchos[columnaResultado], 9);
+            return;
+        }
+        String estado = estadoChecklist(item.getStatus());
+        String fondoEstado = switch (estado) {
+            case "OK" -> "E5F4EA";
+            case "C/R" -> "FFF1D6";
+            case "N/A" -> "EEF0F4";
+            default -> fondo;
+        };
+        String colorEstado = switch (estado) {
+            case "OK" -> "187443";
+            case "C/R" -> "9A5B00";
+            case "N/A" -> "626B7A";
+            default -> "333333";
+        };
+        configurarCeldaTablaCompacta(fila.getCell(columnaEtiqueta), texto(item.getLabel()), fondo,
+                "333333", false, false, anchos[columnaEtiqueta], 9);
+        configurarCeldaTablaCompacta(fila.getCell(columnaResultado), estado, fondoEstado,
+                colorEstado, true, true, anchos[columnaResultado], 9);
     }
 
     private void configurarCeldaTablaCompacta(XWPFTableCell celda, String valor, String fondo,
@@ -1263,18 +1271,6 @@ public class DocumentoService {
         shd.setVal(STShd.CLEAR);
         shd.setColor("auto");
         shd.setFill(color);
-    }
-
-    private String responsableMantenimiento(InformeTablero informe) {
-        return responsableMantenimiento(informe, informe.getTarea());
-    }
-
-    private String responsableMantenimiento(InformeTablero informe, Tarea tarea) {
-        Tecnico tecnico = informe.getTecnico() != null ? informe.getTecnico() : tarea.getTecnicoCabecera();
-        if (tecnico == null) {
-            return "No registrado";
-        }
-        return tecnico.getNombre() + " " + tecnico.getApellido();
     }
 
     private List<FotoInforme> fotosNoTermograficas(InformeTablero informe) {
