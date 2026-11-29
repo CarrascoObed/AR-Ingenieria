@@ -365,7 +365,10 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                             }
                         },
                         onIngresar = {
-                            pantalla = if (OfflineSync.pendiente(tarea.id)) {
+                            pantalla = if (
+                                OfflineSync.pendiente(tarea.id) ||
+                                tarea.estado.equals("En proceso", ignoreCase = true)
+                            ) {
                                 PantallaTec.SeleccionTablero(tarea)
                             } else {
                                 PantallaTec.Ingresar(tarea)
