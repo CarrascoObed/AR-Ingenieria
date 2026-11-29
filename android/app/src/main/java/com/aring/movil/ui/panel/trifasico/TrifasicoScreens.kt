@@ -224,6 +224,46 @@ fun TrifasicoVariablesScreen(
     val state by vm.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
     var viewPhotoPath by remember { mutableStateOf<String?>(null) }
+    val focusers = remember(state.measurements.map { it.variableId }) {
+        state.measurements.associate { it.variableId to FocusRequester() }
+    }
+    var ultimaFotoReapriete by remember { mutableStateOf(state.reaprietePhoto) }
+
+    LaunchedEffect(state.reaprietePhoto) {
+        val fotoNueva = state.reaprietePhoto != null && state.reaprietePhoto != ultimaFotoReapriete
+        ultimaFotoReapriete = state.reaprietePhoto
+        if (fotoNueva && state.aseoPhoto == null) {
+            kotlinx.coroutines.delay(180)
+            openCamera(3, PhotoBus.CATEGORY_ASEO, null, -1, "Aseo")
+        }
+    }
+
+    fun avanzarDesdeMedicion(index: Int) {
+        val siguiente = state.measurements.getOrNull(index + 1)
+        if (siguiente == null) {
+            if (state.reaprietePhoto == null) {
+                openCamera(3, PhotoBus.CATEGORY_REAPRIETE, null, -1, "Reapriete")
+            } else if (state.aseoPhoto == null) {
+                openCamera(3, PhotoBus.CATEGORY_ASEO, null, -1, "Aseo")
+            }
+            return
+        }
+        val siguienteGrupo = TrifasicoMeasurementGroups.groupFor(siguiente.variableId)
+        val modoSiguiente = siguienteGrupo?.let {
+            state.measurementGroupModes[it.id] ?: state.measurementEvidenceMode
+        } ?: MeasurementEvidenceMode.INDIVIDUAL
+        if (siguienteGrupo != null && modoSiguiente == MeasurementEvidenceMode.GRUPAL) {
+            if (state.measurementGroupPhotos[siguienteGrupo.id] == null) {
+                openCamera(3, PhotoBus.CATEGORY_MEASUREMENT_GROUP, siguienteGrupo.id, -1, siguienteGrupo.title)
+            } else {
+                focusers[siguiente.variableId]?.requestFocus()
+            }
+        } else if (siguiente.photoPath == null) {
+            openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, siguiente.variableId, -1, siguiente.label)
+        } else {
+            focusers[siguiente.variableId]?.requestFocus()
+        }
+    }
 
     CollectPhotoResult { res ->
         when (res.request.category) {
@@ -307,7 +347,12 @@ fun TrifasicoVariablesScreen(
                         },
                         onPhotoEdited = { nuevaRuta -> vm.setMeasurementPhoto(measurement.variableId, nuevaRuta) },
                         onPhotoDeleted = { vm.setMeasurementPhoto(measurement.variableId, null) },
-                        showPhoto = !usaFotoDeGrupo
+                        showPhoto = !usaFotoDeGrupo,
+                        photoFocusKey = if (usaFotoDeGrupo) {
+                            if (measurement == medicionesGrupo.firstOrNull()) state.measurementGroupPhotos[group.id] else null
+                        } else measurement.photoPath,
+                        valueFocusRequester = focusers[measurement.variableId],
+                        onValueNext = { avanzarDesdeMedicion(state.measurements.indexOfFirst { it.variableId == measurement.variableId }) }
                     )
                     Spacing12()
                 }
@@ -333,7 +378,9 @@ fun TrifasicoVariablesScreen(
                             openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, measurement.variableId, -1, measurement.label)
                         },
                         onPhotoEdited = { vm.setMeasurementPhoto(measurement.variableId, it) },
-                        onPhotoDeleted = { vm.setMeasurementPhoto(measurement.variableId, null) }
+                        onPhotoDeleted = { vm.setMeasurementPhoto(measurement.variableId, null) },
+                        valueFocusRequester = focusers[measurement.variableId],
+                        onValueNext = { avanzarDesdeMedicion(state.measurements.indexOfFirst { it.variableId == measurement.variableId }) }
                     )
                     Spacing12()
                 }

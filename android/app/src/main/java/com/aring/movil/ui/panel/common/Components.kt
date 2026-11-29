@@ -4,6 +4,7 @@ package com.aring.movil.ui.panel.common
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,12 +22,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.material.icons.Icons
@@ -81,6 +87,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -613,7 +620,7 @@ private fun ComentariosChecklist(
                     val actualizados = comentarios.toMutableList().apply { removeAt(index) }
                     onChange(textoDesdeComentarios(if (actualizados.isEmpty()) listOf("") else actualizados))
                 }) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Eliminar comentario", tint = Violeta)
+                    Icon(Icons.Rounded.Delete, contentDescription = "Eliminar comentario", tint = RojoError)
                 }
             }
         }
@@ -809,6 +816,7 @@ fun PhotoViewerDialog(path: String, onDismiss: () -> Unit) {
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun MeasurementCard(
     label: String,
     unit: String,
@@ -825,8 +833,22 @@ fun MeasurementCard(
     showValueInput: Boolean = true,
     showError: Boolean = false,
     showPhoto: Boolean = true,
+    photoFocusKey: String? = photoPath,
+    valueFocusRequester: FocusRequester? = null,
+    onValueNext: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val valueRequester = valueFocusRequester ?: remember { FocusRequester() }
+    val valueBringIntoViewRequester = remember { BringIntoViewRequester() }
+    var lastPhotoFocusKey by remember { mutableStateOf(photoFocusKey) }
+    LaunchedEffect(photoFocusKey) {
+        if (photoFocusKey != null && photoFocusKey != lastPhotoFocusKey) {
+            valueRequester.requestFocus()
+            kotlinx.coroutines.delay(250)
+            valueBringIntoViewRequester.bringIntoView()
+        }
+        lastPhotoFocusKey = photoFocusKey
+    }
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -855,11 +877,21 @@ fun MeasurementCard(
                     OutlinedTextField(
                         value = value,
                         onValueChange = onValueChange,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(valueRequester)
+                            .bringIntoViewRequester(valueBringIntoViewRequester),
                         placeholder = { Text("0.00") },
                         singleLine = true,
                         isError = showError,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = if (onValueNext != null) ImeAction.Next else ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = { onValueNext?.invoke() },
+                            onDone = { onValueNext?.invoke() }
+                        ),
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Violeta,

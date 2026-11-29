@@ -214,6 +214,19 @@ fun MonofasicoVariablesScreen(
     val state by vm.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
     var viewPhotoPath by remember { mutableStateOf<String?>(null) }
+    val focusers = remember(state.measurements.map { it.variableId }) {
+        state.measurements.associate { it.variableId to FocusRequester() }
+    }
+    var ultimaFotoReapriete by remember { mutableStateOf(state.reaprietePhoto) }
+
+    LaunchedEffect(state.reaprietePhoto) {
+        val fotoNueva = state.reaprietePhoto != null && state.reaprietePhoto != ultimaFotoReapriete
+        ultimaFotoReapriete = state.reaprietePhoto
+        if (fotoNueva && state.aseoPhoto == null) {
+            kotlinx.coroutines.delay(180)
+            openCamera(3, PhotoBus.CATEGORY_ASEO, null, -1, "Aseo")
+        }
+    }
 
     CollectPhotoResult { res ->
         when (res.request.category) {
@@ -233,7 +246,7 @@ fun MonofasicoVariablesScreen(
             SectionTitle("Variables a medir")
             SectionSubtitle("Registre cada variable y tome UNA fotografía por variable.")
             Spacing16()
-            state.measurements.forEach { measurement ->
+            state.measurements.forEachIndexed { index, measurement ->
                 MeasurementCard(
                     label = measurement.label,
                     unit = measurement.unit,
@@ -255,6 +268,21 @@ fun MonofasicoVariablesScreen(
                         vm.setMeasurementPhoto(measurement.variableId, nuevaRuta)
                     },
                     onPhotoDeleted = { vm.setMeasurementPhoto(measurement.variableId, null) },
+                    valueFocusRequester = focusers[measurement.variableId],
+                    onValueNext = {
+                        val siguiente = state.measurements.getOrNull(index + 1)
+                        if (siguiente != null) {
+                            if (siguiente.photoPath == null) {
+                                openCamera(3, PhotoBus.CATEGORY_MEASUREMENT, siguiente.variableId, -1, siguiente.label)
+                            } else {
+                                focusers[siguiente.variableId]?.requestFocus()
+                            }
+                        } else if (state.reaprietePhoto == null) {
+                            openCamera(3, PhotoBus.CATEGORY_REAPRIETE, null, -1, "Reapriete")
+                        } else if (state.aseoPhoto == null) {
+                            openCamera(3, PhotoBus.CATEGORY_ASEO, null, -1, "Aseo")
+                        }
+                    },
                 )
                 Spacing12()
             }
