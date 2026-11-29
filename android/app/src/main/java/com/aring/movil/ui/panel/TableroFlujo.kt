@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,12 +20,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.border
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlinx.coroutines.launch
 import com.aring.movil.camera.CameraScreen
 import com.aring.movil.camera.OpenCamera
@@ -50,6 +54,7 @@ import com.aring.movil.ui.panel.trifasico.TrifasicoViewModel
 import com.aring.movil.ui.panel.common.PhaseScreen
 import com.aring.movil.ui.panel.common.SectionSubtitle
 import com.aring.movil.ui.panel.common.SectionTitle
+import com.aring.movil.ui.theme.BordeSuave
 import com.aring.movil.ui.theme.TextoGris
 import com.aring.movil.ui.theme.Violeta
 
@@ -376,5 +381,23 @@ private fun GuardarCambiosScreen(
             modifier = Modifier.padding(top = 8.dp), color = TextoGris, fontSize = 13.sp
         )
         error?.let { Text(it, modifier = Modifier.padding(top = 12.dp), color = Color(0xFFB3261E)) }
+        val puedeGuardar = seccionesModificadas.isNotEmpty() && !guardando
+        Button(
+            onClick = onSave,
+            enabled = puedeGuardar,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 20.dp)
+                .border(1.dp, if (puedeGuardar) Violeta else BordeSuave, RoundedCornerShape(16.dp)),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Violeta,
+                contentColor = Color.White,
+                disabledContainerColor = Color.White,
+                disabledContentColor = TextoGris
+            )
+        ) {
+            Text(if (guardando) "Guardando…" else titulo, fontWeight = FontWeight.SemiBold)
+        }
     }, onNext = onSave, nextEnabled = seccionesModificadas.isNotEmpty() && !guardando, nextLoading = guardando)
 }

@@ -845,6 +845,10 @@ fun MeasurementCard(
                     modifier = Modifier.weight(1f)
                 )
             }
+            if (showPhoto) {
+                Spacer(Modifier.height(12.dp))
+                PhotoSection(photoPath, onTakePhoto, onViewPhoto, onRetakePhoto, onPhotoEdited, onPhotoDeleted)
+            }
             if (showValueInput) {
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -904,10 +908,6 @@ fun MeasurementCard(
                     Spacer(Modifier.height(4.dp))
                     Text("Requerido", color = RojoError, fontSize = 12.sp)
                 }
-            }
-            if (showPhoto) {
-                Spacer(Modifier.height(12.dp))
-                PhotoSection(photoPath, onTakePhoto, onViewPhoto, onRetakePhoto, onPhotoEdited, onPhotoDeleted)
             }
         }
     }
