@@ -126,7 +126,7 @@ fun EnviarInformeScreen(
         }
         Spacer(Modifier.height(24.dp))
         Text(
-            if (estado is EstadoEnvio.Exito) "Informe guardado en el teléfono" else "Preparando informe",
+            if (estado is EstadoEnvio.Exito) "Tablero guardado en el teléfono" else "Guardando tablero",
             fontWeight = FontWeight.ExtraBold,
             fontSize = 21.sp,
             color = TextoOscuro
@@ -142,7 +142,7 @@ fun EnviarInformeScreen(
         when (estado) {
             is EstadoEnvio.Inactivo -> {
                 Text(
-                    "Preparando el informe para enviarlo al servidor...",
+                    "Guardando el tablero en el teléfono...",
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
                     color = TextoGris,
@@ -151,7 +151,7 @@ fun EnviarInformeScreen(
             }
             is EstadoEnvio.Enviando -> {
                 Text(
-                    "Subiendo mediciones, checklist, evidencias y observaciones. No cierres la aplicación.",
+                    "Guardando mediciones, checklist, evidencias y observaciones en el teléfono.",
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
                     color = TextoGris,
@@ -160,7 +160,7 @@ fun EnviarInformeScreen(
             }
             is EstadoEnvio.Exito -> {
                 Text(
-                    "El informe quedó guardado en este dispositivo. Se enviará al servidor automáticamente cuando vuelva la conexión.",
+                    "El tablero quedó guardado en este dispositivo y se enviará con el resto de la tarea al finalizarla.",
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
                     color = TextoGris,

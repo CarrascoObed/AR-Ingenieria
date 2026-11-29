@@ -14,17 +14,15 @@ object TableroDraftStore {
         prefs = context.getSharedPreferences("aring_tableros", Context.MODE_PRIVATE)
     }
 
-    /** Descarta borradores y registros sin nombre, que no pueden ser tableros realizados válidos. */
+    /** Conserva los borradores válidos para poder retomarlos tras cerrar la app. */
     fun limpiarIncompletos(tareaId: Int? = null) {
         val prefijoTarea = tareaId?.let { "_${it}_" }
         val editor = prefs.edit()
         prefs.all.entries.forEach { (key, raw) ->
             if (!key.startsWith("draft_")) return@forEach
             if (prefijoTarea != null && !Regex("draft_\\d+${Regex.escape(prefijoTarea)}").containsMatchIn(key)) return@forEach
-            val realizadoConNombre = raw is String && runCatching {
-                JSONObject(raw).let { it.optBoolean("finished") && it.optString("descripcion").isNotBlank() }
-            }.getOrDefault(false)
-            if (!realizadoConNombre) {
+            val jsonValido = raw is String && runCatching { JSONObject(raw) }.isSuccess
+            if (!jsonValido) {
                 editor.remove(key)
             }
         }
@@ -49,67 +47,109 @@ object TableroDraftStore {
         val descripcion: String,
         val ubicacion: String,
         val terminado: Boolean,
-        val fechaFinalizacion: Long = 0L
+        val fechaFinalizacion: Long = 0L,
+        val nivel: String = "",
+        val tamanioTablero: String = "",
+        val fechaCreacion: Long = 0L,
+        val duplicado: Boolean = false
     )
 
     fun listar(tareaId: Int, tecnicoIdOverride: Int? = null): List<Borrador> {
         limpiarIncompletos(tareaId)
         val tecnicoId = tecnicoIdOverride ?: runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0
         val prefix = "draft_${tecnicoId}_${tareaId}_"
-        data class Guardado(val key: String, val borrador: Borrador, val firma: String)
         val guardados = prefs.all.entries.mapNotNull { (k, raw) ->
             if (!k.startsWith(prefix) || raw !is String) return@mapNotNull null
             runCatching {
                 val p = k.removePrefix(prefix).split('_', limit = 2)
                 val json = JSONObject(raw)
                 val tipo = p[0]
-                val firma = "$tipo|${JSONObject(json.toString()).apply { remove("finished"); remove("finishedAt") }}"
-                Guardado(
-                    k,
-                    Borrador(p.getOrElse(1) { "legacy" }, tipo, json.optString("descripcion"), json.optString("ubicacion"), json.optBoolean("finished"), json.optLong("finishedAt")),
-                    firma
+                Borrador(
+                    id = p.getOrElse(1) { "legacy" },
+                    tipo = tipo,
+                    descripcion = json.optString("descripcion"),
+                    ubicacion = json.optString("ubicacion"),
+                    terminado = json.optBoolean("finished"),
+                    fechaFinalizacion = json.optLong("finishedAt"),
+                    nivel = json.optString("nivel"),
+                    tamanioTablero = json.optString("tamanioTablero"),
+                    fechaCreacion = json.optLong("createdAt"),
+                    duplicado = json.optBoolean("duplicateConfirmed")
                 )
             }.getOrNull()
         }
-        val canonicos = guardados.groupBy { it.firma }.values.map { grupo ->
-            grupo.maxWithOrNull(compareBy<Guardado>({ it.borrador.terminado }, { it.borrador.id != "legacy" }))!!
-        }
-        val clavesCanonicas = canonicos.mapTo(mutableSetOf()) { it.key }
-        val clavesDuplicadas = guardados.asSequence().map { it.key }.filterNot { it in clavesCanonicas }.toList()
-        if (clavesDuplicadas.isNotEmpty()) {
-            prefs.edit().also { editor -> clavesDuplicadas.forEach(editor::remove) }.apply()
-        }
         // Los registros previos a la fecha de finalización reciben un orden estable de migración.
-        val antiguos = canonicos.map { it.borrador }.filter { it.terminado && it.fechaFinalizacion <= 0 }
+        val antiguos = guardados.filter { it.terminado && it.fechaFinalizacion <= 0 }
             .sortedWith(compareBy<Borrador>({ it.tipo }, { it.id }))
             .mapIndexed { index, borrador -> "${borrador.tipo}|${borrador.id}" to index + 1L }.toMap()
-        return canonicos.map { it.borrador.copy(
-            fechaFinalizacion = it.borrador.fechaFinalizacion.takeIf { fecha -> fecha > 0 }
-                ?: antiguos["${it.borrador.tipo}|${it.borrador.id}"] ?: Long.MAX_VALUE
-        ) }.sortedWith(compareBy<Borrador>({ if (it.terminado) 0 else 1 }, { it.fechaFinalizacion }, { it.id }))
+        val ordenados = guardados.map { borrador -> borrador.copy(
+            fechaFinalizacion = borrador.fechaFinalizacion.takeIf { fecha -> fecha > 0 }
+                ?: antiguos["${borrador.tipo}|${borrador.id}"] ?: Long.MAX_VALUE
+        ) }.sortedWith(compareBy<Borrador>(
+            { if (it.terminado) 0 else 1 },
+            { if (it.terminado) it.fechaFinalizacion else it.fechaCreacion.takeIf { fecha -> fecha > 0 } ?: Long.MAX_VALUE },
+            { it.id }
+        ))
+        val idsDuplicados = ordenados.groupBy(::firmaRegistro).values.flatMap { grupo ->
+            grupo.drop(1).map { it.id }
+        }.toSet()
+        return ordenados.map { it.copy(duplicado = it.duplicado || it.id in idsDuplicados) }
     }
 
-    fun hayDescripcionDuplicada(
+    fun hayTableroDuplicado(
         tareaId: Int,
         inspectionId: String,
+        tipo: String,
         descripcion: String,
-        nombresServidor: List<Pair<String, String?>>
+        ubicacion: String,
+        nivel: String,
+        tamanioTablero: String,
+        tablerosServidor: List<com.aring.movil.data.TableroExistente>
     ): Boolean {
-        val nombre = normalizarDescripcion(descripcion)
-        if (nombre.isBlank()) return false
+        if (descripcion.isBlank() || ubicacion.isBlank() || nivel.isBlank()) return false
+        val firma = firmaRegistro(tipo, descripcion, ubicacion, nivel, tamanioTablero)
         val tecnicoId = runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0
         val prefix = "draft_${tecnicoId}_${tareaId}_"
         val repetidoLocal = prefs.all.entries.any { (key, raw) ->
             if (!key.startsWith(prefix) || raw !is String) return@any false
             val id = key.removePrefix(prefix).split('_', limit = 2).getOrElse(1) { "legacy" }
             if (id == inspectionId) return@any false
-            runCatching { normalizarDescripcion(JSONObject(raw).optString("descripcion")) == nombre }
+            runCatching {
+                JSONObject(raw).let { json ->
+                    firmaRegistro(
+                        key.removePrefix(prefix).substringBefore('_'),
+                        json.optString("descripcion"),
+                        json.optString("ubicacion"),
+                        json.optString("nivel"),
+                        json.optString("tamanioTablero")
+                    ) == firma
+                }
+            }
                 .getOrDefault(false)
         }
-        val repetidoServidor = nombresServidor.any { (nombreServidor, operationId) ->
-            operationId != inspectionId && normalizarDescripcion(nombreServidor) == nombre
+        val repetidoServidor = tablerosServidor.any { tablero ->
+            tablero.clientOperationId != inspectionId && firmaRegistro(
+                tablero.tipoTablero,
+                tablero.descripcion,
+                tablero.ubicacion,
+                tablero.nivel,
+                tablero.tamanioTablero.orEmpty()
+            ) == firma
         }
         return repetidoLocal || repetidoServidor
+    }
+
+    private fun firmaRegistro(borrador: Borrador): String = firmaRegistro(
+        borrador.tipo, borrador.descripcion, borrador.ubicacion, borrador.nivel, borrador.tamanioTablero
+    )
+
+    private fun firmaRegistro(tipo: String, descripcion: String, ubicacion: String, nivel: String, tamanio: String): String =
+        listOf(tipo, descripcion, ubicacion, nivel, tamanio).joinToString("|") { normalizarDescripcion(it) }
+
+    fun marcarDuplicado(tareaId: Int, tipo: String, inspectionId: String) {
+        val storageKey = key(tareaId, tipo, inspectionId)
+        val json = prefs.getString(storageKey, null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return
+        prefs.edit().putString(storageKey, json.put("duplicateConfirmed", true).toString()).apply()
     }
 
     private fun normalizarDescripcion(descripcion: String): String =
@@ -130,7 +170,10 @@ object TableroDraftStore {
         val yaTerminado = anterior?.optBoolean("finished") == true
         val fechaFinalizacion = anterior?.optLong("finishedAt")?.takeIf { yaTerminado && it > 0 }
             ?: if (st.finished && !yaTerminado) System.currentTimeMillis() else null
-        val json = jsonTrifasico(st).put("finished", st.finished || yaTerminado)
+        val json = jsonTrifasico(st)
+            .put("finished", st.finished || yaTerminado)
+            .put("createdAt", anterior?.optLong("createdAt")?.takeIf { it > 0 } ?: System.currentTimeMillis())
+            .put("duplicateConfirmed", anterior?.optBoolean("duplicateConfirmed") == true)
         if (fechaFinalizacion != null) json.put("finishedAt", fechaFinalizacion)
         prefs.edit().putString(storageKey, json.toString()).apply()
     }
@@ -146,7 +189,10 @@ object TableroDraftStore {
         val yaTerminado = anterior?.optBoolean("finished") == true
         val fechaFinalizacion = anterior?.optLong("finishedAt")?.takeIf { yaTerminado && it > 0 }
             ?: if (st.finished && !yaTerminado) System.currentTimeMillis() else null
-        val json = jsonMonofasico(st).put("finished", st.finished || yaTerminado)
+        val json = jsonMonofasico(st)
+            .put("finished", st.finished || yaTerminado)
+            .put("createdAt", anterior?.optLong("createdAt")?.takeIf { it > 0 } ?: System.currentTimeMillis())
+            .put("duplicateConfirmed", anterior?.optBoolean("duplicateConfirmed") == true)
         if (fechaFinalizacion != null) json.put("finishedAt", fechaFinalizacion)
         prefs.edit().putString(storageKey, json.toString()).apply()
     }

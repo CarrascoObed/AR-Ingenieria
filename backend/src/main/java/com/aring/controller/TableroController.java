@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -33,6 +34,14 @@ public class TableroController {
                                    @RequestHeader(value = "Authorization", required = false) String authorization,
                                    @Valid @RequestBody TableroRequest request) {
         return tableroService.crear(tareaId, request, tecnicoIdDeToken(authorization));
+    }
+
+    @PutMapping("/{operationId}")
+    public InformeTableroDto actualizar(@PathVariable Long tareaId,
+                                        @PathVariable String operationId,
+                                        @RequestHeader(value = "Authorization", required = false) String authorization,
+                                        @Valid @RequestBody TableroRequest request) {
+        return tableroService.actualizar(tareaId, operationId, request, tecnicoIdDeToken(authorization));
     }
 
     @GetMapping

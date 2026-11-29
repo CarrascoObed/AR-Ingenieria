@@ -106,7 +106,8 @@ val StepLabels = listOf(
     "Evidencias",
     "Variables",
     "Checklist",
-    "Observaciones"
+    "Observaciones",
+    "Guardar cambios"
 )
 
 @Composable

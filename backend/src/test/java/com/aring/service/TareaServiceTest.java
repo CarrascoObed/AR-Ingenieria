@@ -151,6 +151,7 @@ class TareaServiceTest {
     @Test
     void cambiarEstadoAFinalizadaCreaNotificacion() {
         Tecnico tecnico = new Tecnico();
+        tecnico.setId(2L);
         tecnico.setNombre("Juan");
         tecnico.setApellido("Pérez");
 
@@ -165,7 +166,7 @@ class TareaServiceTest {
         com.aring.dto.EstadoRequest request = new com.aring.dto.EstadoRequest();
         request.setEstado(EstadoTarea.FINALIZADA);
 
-        Tarea resultado = tareaService.cambiarEstado(1L, request);
+        Tarea resultado = tareaService.cambiarEstado(1L, request, 2L);
 
         assertEquals(EstadoTarea.FINALIZADA, resultado.getEstado());
         verify(notificacionService).crear(

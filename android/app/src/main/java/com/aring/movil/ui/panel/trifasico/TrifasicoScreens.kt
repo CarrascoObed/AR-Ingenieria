@@ -7,6 +7,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.input.KeyboardType
 import com.aring.movil.camera.OpenCamera
 import com.aring.movil.camera.PhotoBus
@@ -35,13 +39,24 @@ import com.aring.movil.ui.panel.common.TamanioTableroField
 @Composable
 fun TrifasicoRegistroScreen(
     vm: TrifasicoViewModel,
-    nombresServidor: List<Pair<String, String?>> = emptyList(),
+    nombresServidor: List<com.aring.movil.data.TableroExistente> = emptyList(),
     onNext: () -> Unit,
     onBack: () -> Unit
 ) {
     val state by vm.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
-    val descripcionDuplicada = vm.descripcionDuplicada(state.registration.descripcion, nombresServidor)
+    var confirmarDuplicado by remember { mutableStateOf(false) }
+    val registroDuplicado = vm.tableroDuplicado(nombresServidor)
+    fun avanzar() {
+        val result = vm.validate(1)
+        if (!result.valid) {
+            error = result.message
+        } else if (registroDuplicado) {
+            confirmarDuplicado = true
+        } else {
+            onNext()
+        }
+    }
 
     PhaseScreen(
         step = 1,
@@ -68,17 +83,31 @@ fun TrifasicoRegistroScreen(
                 onValueChange = { vm.setTamanioTablero(it) }
             )
             Spacing16()
-            ErrorBanner(error ?: if (descripcionDuplicada) "Ya existe un tablero con esta descripción en la tarea." else null)
+            ErrorBanner(error)
         },
         footer = {
             PrimaryButton("Siguiente") {
-                if (!descripcionDuplicada) {
-                    val result = vm.validate(1)
-                    if (result.valid) onNext() else error = result.message
-                }
+                avanzar()
             }
         }
     )
+    if (confirmarDuplicado) {
+        AlertDialog(
+            onDismissRequest = { confirmarDuplicado = false },
+            title = { Text("Posible tablero duplicado") },
+            text = { Text("Ya existe un tablero con el mismo tipo, descripción, ubicación, nivel y tamaño. Puedes volver a revisar el registro o continuar si corresponde a otro tablero físico.") },
+            confirmButton = {
+                Button(onClick = {
+                    confirmarDuplicado = false
+                    vm.marcarDuplicado()
+                    onNext()
+                }) { Text("Crear igualmente") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmarDuplicado = false }) { Text("Revisar registro") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -365,13 +394,9 @@ fun TrifasicoChecklistScreen(
 fun TrifasicoObservacionesScreen(
     vm: TrifasicoViewModel,
     onBack: () -> Unit,
-    onFinished: () -> Unit
+    onNext: () -> Unit
 ) {
     val state by vm.state.collectAsState()
-
-    LaunchedEffect(state.finished) {
-        if (state.finished) onFinished()
-    }
 
     PhaseScreen(
         step = 5,
@@ -396,9 +421,8 @@ fun TrifasicoObservacionesScreen(
         },
         footer = {
             PrimaryButton(
-                text = "Finalizar tablero",
-                loading = state.isSaving,
-                onClick = { vm.finalize() }
+                text = "Continuar a guardar",
+                onClick = onNext
             )
         }
     )

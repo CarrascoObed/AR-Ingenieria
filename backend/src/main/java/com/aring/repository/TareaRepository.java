@@ -48,8 +48,8 @@ public interface TareaRepository extends JpaRepository<Tarea, Long>, JpaSpecific
     @Query("update Tarea t set t.tecnicoCabecera = null where t.tecnicoCabecera.id = :tecnicoId")
     void liberarTareasDeTecnico(@Param("tecnicoId") Long tecnicoId);
 
-    @Query("select distinct t from Tarea t left join t.tecnicosInvitados inv where t.tecnicoCabecera.id = :tecnicoId or inv.id = :tecnicoId order by t.id desc")
-    List<Tarea> findAllParaTecnico(@Param("tecnicoId") Long tecnicoId);
+    @Query("select t from Tarea t where t.tecnicoCabecera.id = :tecnicoId order by t.id desc")
+    List<Tarea> findAllDeCabecera(@Param("tecnicoId") Long tecnicoId);
 
     @Modifying
     @Query(value = "DELETE FROM tarea_tecnico_invitado WHERE tecnico_id = :tecnicoId", nativeQuery = true)

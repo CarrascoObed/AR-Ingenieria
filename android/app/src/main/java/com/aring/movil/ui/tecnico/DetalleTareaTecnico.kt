@@ -38,7 +38,6 @@ import com.aring.movil.data.Tarea
 import com.aring.movil.data.Repositorio
 import com.aring.movil.ui.components.BannerError
 import com.aring.movil.ui.components.BtnPrimario
-import com.aring.movil.ui.components.BtnSecundario
 import com.aring.movil.ui.components.HorizontalSeparador
 import com.aring.movil.ui.components.Tarjeta
 import com.aring.movil.ui.theme.TextoGris
@@ -53,7 +52,6 @@ fun DetalleTareaTecnico(
     progresoCierre: String = "",
     errorCierre: String? = null,
     onCorregirCierre: () -> Unit = {},
-    onAdministrarAyudantes: () -> Unit,
     onIngresar: (Tarea) -> Unit,
 ) {
     var error by remember { mutableStateOf("") }
@@ -202,15 +200,13 @@ fun DetalleTareaTecnico(
                 color = TextoGris,
                 fontSize = 13.sp
             )
+        } else if (!tarea.esCabecera(tecnicoId)) {
+            Text(
+                "Estás registrado como ayudante para aparecer en el informe. La ejecución y el registro de tableros corresponden al técnico de cabecera.",
+                color = TextoGris,
+                fontSize = 13.sp
+            )
         } else {
-            if (tarea.estado == "En proceso" && tarea.esCabecera(tecnicoId) && !tarea.sincronizacionPendiente) {
-                BtnSecundario(
-                    texto = "Administrar ayudantes",
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onAdministrarAyudantes
-                )
-                Spacer(Modifier.height(12.dp))
-            }
             BtnPrimario(
                 texto = if (tarea.estado == "En proceso") "Retomar tarea" else "Ingresar a la tarea",
                 modifier = Modifier.fillMaxWidth(),

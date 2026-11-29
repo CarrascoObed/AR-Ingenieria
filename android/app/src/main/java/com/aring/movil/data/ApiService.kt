@@ -53,8 +53,8 @@ object ApiService {
         return respuesta.optString("token")
     }
 
-    suspend fun tareasMias(tecnicoId: Int): JSONArray =
-        parsearArreglo(ejecutar("GET", "/api/tareas/mias?tecnicoId=$tecnicoId"))
+    suspend fun tareasMias(): JSONArray =
+        parsearArreglo(ejecutar("GET", "/api/tareas/mias"))
 
     suspend fun iniciarTarea(id: Int, ayudantesIds: List<Int>): JSONObject {
         val arr = JSONArray()
@@ -92,11 +92,18 @@ object ApiService {
     suspend fun tecnicos(): JSONArray =
         parsearArreglo(ejecutar("GET", "/api/tecnicos"))
 
-    suspend fun nombresTableros(tareaId: Int): List<Pair<String, String?>> {
+    suspend fun nombresTableros(tareaId: Int): List<TableroExistente> {
         val reportes = parsearArreglo(ejecutar("GET", "/api/tareas/$tareaId/tableros/nombres"))
         return (0 until reportes.length()).mapNotNull { index ->
             reportes.optJSONObject(index)?.let { objeto ->
-                objeto.optString("descripcion") to objeto.optString("clientOperationId").takeIf { it.isNotBlank() && it != "null" }
+                TableroExistente(
+                    descripcion = objeto.optString("descripcion"),
+                    ubicacion = objeto.optString("ubicacion"),
+                    nivel = objeto.optString("nivel"),
+                    tipoTablero = objeto.optString("tipoTablero"),
+                    tamanioTablero = objeto.optString("tamanioTablero").takeIf { it.isNotBlank() && it != "null" },
+                    clientOperationId = objeto.optString("clientOperationId").takeIf { it.isNotBlank() && it != "null" }
+                )
             }
         }
     }
@@ -105,11 +112,27 @@ object ApiService {
         token: String,
         tareaId: Long,
         cuerpo: JSONObject
+    ): JSONObject = enviarInformeConMetodo("POST", token, tareaId, cuerpo)
+
+    suspend fun actualizarInforme(
+        token: String,
+        tareaId: Long,
+        operationId: String,
+        cuerpo: JSONObject
+    ): JSONObject = enviarInformeConMetodo("PUT", token, tareaId, cuerpo, operationId)
+
+    private suspend fun enviarInformeConMetodo(
+        metodo: String,
+        token: String,
+        tareaId: Long,
+        cuerpo: JSONObject,
+        operationId: String? = null
     ): JSONObject = withContext(Dispatchers.IO) {
+        val endpoint = "/api/tareas/$tareaId/tableros" + (operationId?.let { "/${java.net.URLEncoder.encode(it, "UTF-8")}" } ?: "")
         val request = Request.Builder()
-            .url("$BASE_URL/api/tareas/$tareaId/tableros")
+            .url("$BASE_URL$endpoint")
             .addHeader("Authorization", "Bearer $token")
-            .post(cuerpo.toString().toRequestBody(jsonMediaType))
+            .method(metodo, cuerpo.toString().toRequestBody(jsonMediaType))
             .build()
 
         client.newCall(request).execute().use { resp ->

@@ -130,6 +130,7 @@ fun TableroSeleccion(
     var tableroAEliminarId by rememberSaveable(tarea.id) { mutableStateOf<String?>(null) }
     var idsEliminados by rememberSaveable(tarea.id) { mutableStateOf("|") }
     val completados = borradores.filter { it.terminado && "|${it.id}|" !in idsEliminados }
+    val enCurso = borradores.filterNot { it.terminado }
     val ultimoCompletado = completados.maxWithOrNull(
         compareBy<TableroDraftStore.Borrador>({ it.fechaFinalizacion }, { it.id })
     )
@@ -184,13 +185,24 @@ fun TableroSeleccion(
                 Tarjeta(
                     modifier = if (b.id == ultimoCompletado?.id) {
                         Modifier.bringIntoViewRequester(ultimoTableroRequester)
-                    } else Modifier
+                    } else Modifier,
+                    fondo = if (b.duplicado) Color(0xFFFFF7E6) else Color.White,
+                    borde = if (b.duplicado) Color(0xFFF0B44C) else Color(0xFFE3E1EA)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f).clickable { onEditar(b) }.padding(vertical = 4.dp)) {
+                            if (b.duplicado) {
+                                Text(
+                                    "DUPLICADO · REVISIÓN",
+                                    color = Color(0xFF9A5B00),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp
+                                )
+                                Spacer(Modifier.height(3.dp))
+                            }
                             Text(
                                 b.descripcion.ifBlank { "Tablero sin nombre" },
                                 fontWeight = FontWeight.Bold,
@@ -209,6 +221,33 @@ fun TableroSeleccion(
                         IconButton(onClick = { tableroAEliminarId = b.id }) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar tablero", tint = androidx.compose.ui.graphics.Color(0xFFC62828))
                         }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        if (enCurso.isNotEmpty()) {
+            Text("Tableros por continuar", fontWeight = FontWeight.Bold, color = TextoOscuro, fontSize = 16.sp)
+            Spacer(Modifier.height(8.dp))
+            enCurso.forEach { borrador ->
+                Tarjeta(fondo = Color(0xFFF2F6FF), borde = Color(0xFFC7D7F2)) {
+                    Column(
+                        Modifier.fillMaxWidth().clickable { onEditar(borrador) }.padding(4.dp)
+                    ) {
+                        Text("BORRADOR LOCAL", color = Color(0xFF355B91), fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            borrador.descripcion.ifBlank { "Tablero sin descripción" },
+                            fontWeight = FontWeight.Bold,
+                            color = TextoOscuro
+                        )
+                        Text(
+                            "${if (borrador.tipo == TYPE_TRIFASICO) "Trifásico" else "Monofásico"} · ${borrador.ubicacion.ifBlank { "Ubicación pendiente" }} · Nivel ${borrador.nivel.ifBlank { "—" }}",
+                            color = TextoGris,
+                            fontSize = 12.sp
+                        )
                     }
                 }
                 Spacer(Modifier.height(8.dp))

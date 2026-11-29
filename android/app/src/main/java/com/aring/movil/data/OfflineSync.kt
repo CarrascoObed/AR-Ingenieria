@@ -4,11 +4,9 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.work.Constraints
-import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
@@ -16,7 +14,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 /** Durable on-device outbox. Reports stay here until the server confirms receipt. */
 object OfflineSync {
@@ -34,7 +31,8 @@ object OfflineSync {
         tecnico: Tecnico,
         payload: JSONObject,
         deferUntilFinalization: Boolean = false,
-        programarSincronizacion: Boolean = true
+        programarSincronizacion: Boolean = true,
+        actualizarExistente: Boolean = false
     ) {
         guardarCredenciales(tecnico)
         val id = payload.optString("clientOperationId").ifBlank { UUID.randomUUID().toString() }
@@ -43,7 +41,8 @@ object OfflineSync {
         File(root, "rejected-$id.error.json").delete()
         atomicWrite(File(root, "report-$id.json"), JSONObject()
             .put("tareaId", tareaId).put("tecnicoId", tecnico.id)
-            .put("deferUntilFinalization", deferUntilFinalization).put("payload", payload).toString())
+            .put("deferUntilFinalization", deferUntilFinalization)
+            .put("actualizarExistente", actualizarExistente).put("payload", payload).toString())
         if (programarSincronizacion) programar(root.context())
     }
 
@@ -243,6 +242,19 @@ object OfflineTaskCache {
         prefs.edit().putString("tasks_$tecnicoId", array.toString()).apply()
     }
     fun load(tecnicoId: Int): org.json.JSONArray? = prefs.getString("tasks_$tecnicoId", null)?.let { org.json.JSONArray(it) }
+
+    fun marcarFinalizada(tecnicoId: Int, tareaId: Int) {
+        val tasks = load(tecnicoId) ?: return
+        for (index in 0 until tasks.length()) {
+            val task = tasks.optJSONObject(index) ?: continue
+            if (task.optInt("id") == tareaId) {
+                task.put("estado", "Finalizada")
+                task.put("sincronizacionPendiente", false)
+                break
+            }
+        }
+        prefs.edit().putString("tasks_$tecnicoId", tasks.toString()).apply()
+    }
 }
 
 class OfflineSyncWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
@@ -409,13 +421,19 @@ class OfflineSyncWorker(context: Context, params: WorkerParameters) : Worker(con
                             setProgressAsync(androidx.work.workDataOf("tareaId" to taskId, "fase" to "ENVIO", "actual" to enviados, "total" to total))
                         }
                     }
-                    if (item.optBoolean("deferUntilFinalization") && !File(directory, "finish-$taskId.json").exists()) return@runCatching
+                    // Los informes de tableros solo salen del teléfono cuando existe un cierre solicitado.
+                    if (!finishRequest.exists()) return@runCatching
                     if (File(directory, "start-$taskId.json").exists()) return@runCatching
                     val tecnicoId = item.getInt("tecnicoId")
                     technicianIds.add(tecnicoId)
                     val token = tokenPara(tecnicoId)
                     kotlinx.coroutines.runBlocking {
-                        ApiService.enviarInforme(token, taskId.toLong(), item.getJSONObject("payload"))
+                        val payload = item.getJSONObject("payload")
+                        if (item.optBoolean("actualizarExistente")) {
+                            ApiService.actualizarInforme(token, taskId.toLong(), payload.getString("clientOperationId"), payload)
+                        } else {
+                            ApiService.enviarInforme(token, taskId.toLong(), payload)
+                        }
                     }
                     // Solo se elimina del outbox cuando el servidor confirmó la recepción.
                     file.delete()
@@ -484,10 +502,10 @@ class OfflineSyncWorker(context: Context, params: WorkerParameters) : Worker(con
                     if (!confirmacion.optString("estado").equals("Finalizada", ignoreCase = true)) {
                         throw ApiException("El servidor no confirmó el cierre de la tarea.", null)
                     }
+                    OfflineTaskCache.marcarFinalizada(tecnicoId, tareaId)
                     setProgressAsync(androidx.work.workDataOf("tareaId" to tareaId, "fase" to "CONFIRMADO", "actual" to 1, "total" to 1))
                     file.delete()
                     File(directory, "prepare-$tareaId.json").delete()
-                    com.aring.movil.data.panel.TableroDraftStore.limpiarTarea(tareaId, tecnicoId)
                 }.onFailure { e ->
                     if (e is kotlinx.coroutines.CancellationException) throw e
                     falloAlgo = true
@@ -518,40 +536,7 @@ class OfflineSyncWorker(context: Context, params: WorkerParameters) : Worker(con
     }
 }
 
-/**
- * Refresco periódico en segundo plano: mientras haya sesión de técnico, cada 15 minutos
- * con conexión relee las tareas y técnicos asignados para mantener la lista actualizada.
- */
+/** Worker legado para que WorkManager pueda cancelar con seguridad la tarea periódica anterior. */
 class RefrescoTecnicoWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
-    override fun doWork(): Result {
-        return try {
-            Prefs.init(applicationContext)
-            OfflineSync.initWithContext(applicationContext)
-            OfflineTaskCache.init(applicationContext)
-            val tecnico = Prefs.leerTecnico() ?: return Result.success()
-            val cred = OfflineSync.credenciales(tecnico.id) ?: tecnico
-            val token = kotlinx.coroutines.runBlocking {
-                ApiService.loginTecnico(cred.rut.ifBlank { tecnico.rut }, cred.password)
-            }
-            ApiService.token = token
-            kotlinx.coroutines.runBlocking { Repositorio.cargarTecnico(tecnico.id) }
-            Result.success()
-        } catch (e: Exception) {
-            OfflineSync.registrarError((e as? ApiException)?.message ?: e.message ?: "Error inesperado al refrescar la sesión.")
-            Result.retry()
-        }
-    }
-}
-
-object RefrescoSesion {
-    fun programar(context: Context) {
-        val request = PeriodicWorkRequestBuilder<RefrescoTecnicoWorker>(15, TimeUnit.MINUTES)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            "aring-refresco-tecnico",
-            ExistingPeriodicWorkPolicy.KEEP,
-            request
-        )
-    }
+    override fun doWork(): Result = Result.success()
 }

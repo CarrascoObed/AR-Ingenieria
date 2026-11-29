@@ -5,18 +5,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.aring.movil.data.ApiException
-import com.aring.movil.data.ApiService
-import com.aring.movil.data.OfflineSync
 import com.aring.movil.data.Repositorio
 import com.aring.movil.data.Tecnico
 import com.aring.movil.data.panel.MonofasicoState
-import com.aring.movil.data.panel.TableroRepository
+import com.aring.movil.data.panel.TableroDraftStore
 import com.aring.movil.data.panel.TrifasicoState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
 sealed interface EstadoEnvio {
     data object Inactivo : EstadoEnvio
@@ -36,26 +32,27 @@ class RegistroTableroViewModel : ViewModel() {
 
     fun enviarTrifasico(tareaId: Int, tecnico: Tecnico, st: TrifasicoState) {
         if (estado is EstadoEnvio.Enviando) return
-        ejecutarEnvio(tareaId, tecnico) { TableroRepository.buildTrifasico(tareaId, tecnico.id, st) }
+        ejecutarGuardadoLocal(tareaId) {
+            TableroDraftStore.guardarTrifasico(tareaId, st.copy(finished = true), st.inspectionId)
+        }
     }
 
     fun enviarMonofasico(tareaId: Int, tecnico: Tecnico, st: MonofasicoState) {
         if (estado is EstadoEnvio.Enviando) return
-        ejecutarEnvio(tareaId, tecnico) { TableroRepository.buildMonofasico(tareaId, tecnico.id, st) }
+        ejecutarGuardadoLocal(tareaId) {
+            TableroDraftStore.guardarMonofasico(tareaId, st.copy(finished = true), st.inspectionId)
+        }
     }
 
-    private fun ejecutarEnvio(tareaId: Int, tecnico: Tecnico, construir: () -> JSONObject) {
+    private fun ejecutarGuardadoLocal(tareaId: Int, guardar: () -> Unit) {
         viewModelScope.launch {
             estado = EstadoEnvio.Enviando
             try {
-                val cuerpo = withContext(Dispatchers.Default) { construir() }
-                withContext(Dispatchers.IO) { OfflineSync.guardarInforme(tareaId, tecnico, cuerpo) }
+                withContext(Dispatchers.IO) { guardar() }
                 Repositorio.registrarTableroEnDispositivo(tareaId)
                 estado = EstadoEnvio.Exito
             } catch (e: Exception) {
-                estado = EstadoEnvio.Error(
-                    (e as? ApiException)?.message ?: e.message ?: "Error al enviar el informe."
-                )
+                estado = EstadoEnvio.Error(e.message ?: "Error al guardar el informe en el teléfono.")
             }
         }
     }

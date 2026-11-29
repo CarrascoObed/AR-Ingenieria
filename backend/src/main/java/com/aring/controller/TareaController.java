@@ -17,7 +17,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -41,13 +40,21 @@ public class TareaController {
     }
 
     @GetMapping("/mias")
-    public List<TareaDto> listarMias(@RequestParam("tecnicoId") Long tecnicoId) {
+    public List<TareaDto> listarMias(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        Long tecnicoId = tecnicoIdDeToken(authorization);
+        if (tecnicoId == null) {
+            throw new com.aring.exception.ApiException("La sesión no corresponde a un técnico.",
+                    org.springframework.http.HttpStatus.FORBIDDEN);
+        }
         return tareaService.listarDeTecnico(tecnicoId).stream().map(TareaDto::from).toList();
     }
 
     @PostMapping("/{id}/iniciar")
-    public TareaDto iniciar(@PathVariable Long id, @Valid @RequestBody IniciarRequest request) {
-        return TareaDto.from(tareaService.iniciar(id, request));
+    public TareaDto iniciar(@PathVariable Long id,
+                            @RequestHeader(value = "Authorization", required = false) String authorization,
+                            @Valid @RequestBody IniciarRequest request) {
+        return TareaDto.from(tareaService.iniciar(id, request, tecnicoIdDeToken(authorization)));
     }
 
     @PutMapping("/{id}/ayudantes")
@@ -69,8 +76,10 @@ public class TareaController {
     }
 
     @PutMapping("/{id}/estado")
-    public TareaDto cambiarEstado(@PathVariable Long id, @Valid @RequestBody EstadoRequest request) {
-        return TareaDto.from(tareaService.cambiarEstado(id, request));
+    public TareaDto cambiarEstado(@PathVariable Long id,
+                                  @RequestHeader(value = "Authorization", required = false) String authorization,
+                                  @Valid @RequestBody EstadoRequest request) {
+        return TareaDto.from(tareaService.cambiarEstado(id, request, tecnicoIdDeToken(authorization)));
     }
 
     @DeleteMapping("/{id}")

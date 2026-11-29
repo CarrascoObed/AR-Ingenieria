@@ -31,7 +31,6 @@ import com.aring.movil.data.Prefs
 import com.aring.movil.data.Tarea
 import com.aring.movil.data.Tecnico
 import com.aring.movil.ui.components.ChipEstado
-import com.aring.movil.ui.components.ChipTipo
 import com.aring.movil.ui.components.ConfirmarDialog
 import com.aring.movil.ui.components.Tarjeta
 import com.aring.movil.ui.components.Vacio
@@ -90,7 +89,7 @@ fun TareasTecnicoScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(tareas, key = { it.id }) { t ->
-                    TarjetaTareaTecnico(tarea = t, tecnicoId = tecnico.id, onAbrir = onAbrirTarea)
+                    TarjetaTareaTecnico(tarea = t, onAbrir = onAbrirTarea)
                 }
                 if (hayHistorial) {
                     item(key = "historial") {
@@ -124,7 +123,7 @@ fun TareasTecnicoScreen(
                         )
                     }
                     items(finalizadas, key = { "finalizada-" + it.id }) { t ->
-                        TarjetaTareaTecnico(tarea = t, tecnicoId = tecnico.id, onAbrir = onAbrirTarea)
+                        TarjetaTareaTecnico(tarea = t, onAbrir = onAbrirTarea)
                     }
                 }
             }
@@ -150,7 +149,6 @@ fun TareasTecnicoScreen(
 @Composable
 private fun TarjetaTareaTecnico(
     tarea: Tarea,
-    tecnicoId: Int,
     onAbrir: (Tarea) -> Unit,
 ) {
     Tarjeta(
@@ -171,9 +169,6 @@ private fun TarjetaTareaTecnico(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {
-                if (tarea.esInvitado(tecnicoId)) {
-                    ChipTipo("Invitado")
-                }
                 ChipEstado(tarea.estado)
             }
         }

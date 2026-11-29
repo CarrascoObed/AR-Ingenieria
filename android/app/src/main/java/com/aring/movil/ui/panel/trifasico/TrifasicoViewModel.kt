@@ -6,9 +6,12 @@ import com.aring.movil.data.panel.PhotoSlot
 import com.aring.movil.data.panel.TrifasicoState
 import com.aring.movil.data.panel.TrifasicoValidation
 import com.aring.movil.data.panel.ValidationResult
+import com.aring.movil.data.TableroExistente
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 
 class TrifasicoViewModel(private val tareaId: Int, private val inspectionId: String) {
@@ -18,6 +21,8 @@ class TrifasicoViewModel(private val tareaId: Int, private val inspectionId: Str
         borradorInicial ?: TrifasicoState(inspectionId = inspectionId)
     )
     val state: StateFlow<TrifasicoState> = _state.asStateFlow()
+    private val _changeVersion = MutableStateFlow(0)
+    val changeVersion: StateFlow<Int> = _changeVersion.asStateFlow()
 
     init {
         if (borradorInicial?.finished == true) {
@@ -28,6 +33,7 @@ class TrifasicoViewModel(private val tareaId: Int, private val inspectionId: Str
 
     private fun cambiar(transformar: (TrifasicoState) -> TrifasicoState) {
         _state.update(transformar)
+        _changeVersion.update { it + 1 }
         TableroDraftStore.guardarTrifasico(tareaId, _state.value, inspectionId)
     }
 
@@ -40,8 +46,19 @@ class TrifasicoViewModel(private val tareaId: Int, private val inspectionId: Str
     fun setDescripcion(value: String) =
         cambiar { it.copy(registration = it.registration.copy(descripcion = value)) }
 
-    fun descripcionDuplicada(value: String, nombresServidor: List<Pair<String, String?>>): Boolean =
-        TableroDraftStore.hayDescripcionDuplicada(tareaId, inspectionId, value, nombresServidor)
+    fun tableroDuplicado(tablerosServidor: List<TableroExistente>): Boolean =
+        TableroDraftStore.hayTableroDuplicado(
+            tareaId = tareaId,
+            inspectionId = inspectionId,
+            tipo = com.aring.movil.data.panel.TYPE_TRIFASICO,
+            descripcion = state.value.registration.descripcion,
+            ubicacion = state.value.registration.ubicacion,
+            nivel = state.value.registration.nivel,
+            tamanioTablero = state.value.registration.tamanioTablero,
+            tablerosServidor = tablerosServidor
+        )
+
+    fun marcarDuplicado() = TableroDraftStore.marcarDuplicado(tareaId, com.aring.movil.data.panel.TYPE_TRIFASICO, inspectionId)
 
     fun setUbicacion(value: String) =
         cambiar { it.copy(registration = it.registration.copy(ubicacion = value)) }

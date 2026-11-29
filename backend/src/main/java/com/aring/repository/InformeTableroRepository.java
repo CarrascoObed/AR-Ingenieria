@@ -13,7 +13,7 @@ public interface InformeTableroRepository extends JpaRepository<InformeTablero, 
 
     List<InformeTablero> findAllByTareaIdOrderByIdAsc(Long tareaId);
 
-    @Query("select new com.aring.dto.TableroNombreDto(i.descripcion, i.clientOperationId) " +
+    @Query("select new com.aring.dto.TableroNombreDto(i.descripcion, i.ubicacion, i.nivel, i.tipoTablero, i.tamanio, i.clientOperationId) " +
             "from InformeTablero i where i.tarea.id = :tareaId order by i.id asc")
     List<TableroNombreDto> listarNombresPorTarea(@Param("tareaId") Long tareaId);
 

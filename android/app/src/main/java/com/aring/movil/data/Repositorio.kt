@@ -50,9 +50,18 @@ object Repositorio {
         }
     }
 
+    /** Carga la última lista persistida para mostrarla sin esperar una respuesta de red. */
+    fun cargarCacheLocal(tecnicoId: Int): Boolean {
+        val cache = OfflineTaskCache.load(tecnicoId) ?: return false
+        val locales = tareasDesdeJson(cache).map(::conEstadoLocal)
+        tareas.clear()
+        tareas.addAll(locales)
+        return locales.any { it.estado.equals("En proceso", ignoreCase = true) }
+    }
+
     suspend fun cargarTecnico(tecnicoId: Int) {
         val ts = try {
-            ApiService.tareasMias(tecnicoId).also { OfflineTaskCache.save(tecnicoId, tareasDesdeJson(it)) }.let(::tareasDesdeJson)
+            ApiService.tareasMias().also { OfflineTaskCache.save(tecnicoId, tareasDesdeJson(it)) }.let(::tareasDesdeJson)
         } catch (e: Exception) {
             OfflineTaskCache.load(tecnicoId)?.let(::tareasDesdeJson) ?: throw e
         }.map { conEstadoLocal(it) }

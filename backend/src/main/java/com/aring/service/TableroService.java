@@ -20,9 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.text.Normalizer;
 import java.util.List;
-import java.util.Locale;
 
 @Service
 public class TableroService {
@@ -44,6 +42,8 @@ public class TableroService {
         Tarea tarea = tareaRepository.findByIdForUpdate(tareaId)
                 .orElseThrow(() -> new ApiException("La tarea no existe.", HttpStatus.NOT_FOUND));
 
+        validarTecnicoCabecera(tarea, tecnicoIdToken);
+
         if (request.getClientOperationId() != null && !request.getClientOperationId().isBlank()) {
             var existente = informeTableroRepository.findByClientOperationId(request.getClientOperationId());
             if (existente.isPresent()) {
@@ -56,15 +56,6 @@ public class TableroService {
 
         if (tarea.getEstado() != com.aring.model.EstadoTarea.EN_PROCESO) {
             throw new ApiException("Solo se pueden guardar tableros mientras la tarea está en proceso.", HttpStatus.CONFLICT);
-        }
-
-        String descripcionNormalizada = normalizarNombre(request.getDescripcion());
-        boolean nombreDuplicado = informeTableroRepository.listarNombresPorTarea(tareaId).stream()
-                .filter(tablero -> request.getClientOperationId() == null
-                        || !request.getClientOperationId().equals(tablero.clientOperationId()))
-                .anyMatch(tablero -> descripcionNormalizada.equals(normalizarNombre(tablero.descripcion())));
-        if (nombreDuplicado) {
-            throw new ApiException("Ya existe un tablero con ese nombre en esta tarea.", HttpStatus.CONFLICT);
         }
 
         InformeTablero informe = new InformeTablero();
@@ -85,10 +76,7 @@ public class TableroService {
                 ? request.getFechaRealizacion()
                 : Instant.now());
 
-        Long tecnicoId = tecnicoIdToken != null ? tecnicoIdToken : request.getTecnicoId();
-        if (tecnicoId != null) {
-            tecnicoRepository.findById(tecnicoId).ifPresent(informe::setTecnico);
-        }
+        tecnicoRepository.findById(tecnicoIdToken).ifPresent(informe::setTecnico);
 
         request.getMediciones().forEach(m -> {
             MedicionTablero med = new MedicionTablero();
@@ -131,6 +119,68 @@ public class TableroService {
         return InformeTableroDto.from(informe);
     }
 
+    /** Actualiza un informe existente en su mismo registro, conservando su fecha y orden original. */
+    @Transactional
+    public InformeTableroDto actualizar(Long tareaId, String operationId, TableroRequest request, Long tecnicoIdToken) {
+        if (operationId == null || operationId.isBlank()
+                || (request.getClientOperationId() != null && !operationId.equals(request.getClientOperationId()))) {
+            throw new ApiException("La clave del tablero no coincide con la solicitud.", HttpStatus.BAD_REQUEST);
+        }
+        Tarea tarea = tareaRepository.findByIdForUpdate(tareaId)
+                .orElseThrow(() -> new ApiException("La tarea no existe.", HttpStatus.NOT_FOUND));
+        validarTecnicoCabecera(tarea, tecnicoIdToken);
+        if (tarea.getEstado() != com.aring.model.EstadoTarea.EN_PROCESO) {
+            throw new ApiException("Solo se pueden editar tableros mientras la tarea está en proceso.",
+                    HttpStatus.CONFLICT);
+        }
+        InformeTablero informe = informeTableroRepository.findByClientOperationId(operationId).orElse(null);
+        if (informe == null) {
+            throw new ApiException("No se encontró el informe original del tablero para actualizar.", HttpStatus.NOT_FOUND);
+        }
+        if (!informe.getTarea().getId().equals(tareaId)) {
+            throw new ApiException("El tablero no pertenece a esta tarea.", HttpStatus.CONFLICT);
+        }
+
+        try {
+            informe.setTipoTablero(TipoTablero.valueOf(request.getTipoTablero()));
+        } catch (IllegalArgumentException e) {
+            throw new ApiException("Tipo de tablero inválido: " + request.getTipoTablero(), HttpStatus.BAD_REQUEST);
+        }
+        informe.setDescripcion(request.getDescripcion().trim());
+        informe.setUbicacion(request.getUbicacion().trim());
+        informe.setNivel(request.getNivel().trim());
+        informe.setTamanio(request.getTamanioTablero());
+        informe.setReapriete(request.getReapriete());
+        informe.setAseo(request.getAseo());
+        // fechaCreacion, id, técnico y Tarea se conservan para no alterar el historial.
+
+        informe.getMediciones().clear();
+        request.getMediciones().forEach(m -> {
+            MedicionTablero med = new MedicionTablero();
+            med.setVariableId(m.getVariableId()); med.setLabel(m.getLabel()); med.setUnit(m.getUnit());
+            med.setValor(m.getValor()); med.setFotoBase64(m.getFotoBase64());
+            informe.getMediciones().add(med);
+        });
+        informe.getChecklist().clear();
+        request.getChecklist().forEach(c -> {
+            ChecklistTablero item = new ChecklistTablero();
+            item.setItemId(c.getItemId()); item.setLabel(c.getLabel()); item.setStatus(c.getStatus());
+            item.setFotoBase64(c.getFotoBase64()); informe.getChecklist().add(item);
+        });
+        informe.getImagenes().clear();
+        request.getImagenes().forEach(i -> {
+            ImagenTablero img = new ImagenTablero(); img.setCategoria(i.getCategoria());
+            img.setIndice(i.getIndice()); img.setBase64(i.getBase64()); informe.getImagenes().add(img);
+        });
+        informe.getObservaciones().clear();
+        int orden = 0;
+        for (String obs : request.getObservaciones()) {
+            ObservacionTablero observacion = new ObservacionTablero();
+            observacion.setTexto(obs); observacion.setOrden(orden++); informe.getObservaciones().add(observacion);
+        }
+        return InformeTableroDto.from(informeTableroRepository.save(informe));
+    }
+
     @Transactional(readOnly = true)
     public List<InformeTableroDto> listarPorTarea(Long tareaId) {
         return informeTableroRepository.findAllByTareaIdOrderByIdAsc(tareaId).stream()
@@ -142,9 +192,12 @@ public class TableroService {
         return informeTableroRepository.listarNombresPorTarea(tareaId);
     }
 
-    private String normalizarNombre(String nombre) {
-        String sinAcentos = Normalizer.normalize(nombre == null ? "" : nombre.trim(), Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "");
-        return sinAcentos.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+    private void validarTecnicoCabecera(Tarea tarea, Long tecnicoIdToken) {
+        if (tecnicoIdToken == null || tarea.getTecnicoCabecera() == null
+                || !tarea.getTecnicoCabecera().getId().equals(tecnicoIdToken)) {
+            throw new ApiException("Solo el técnico de cabecera puede registrar o editar los tableros.",
+                    HttpStatus.FORBIDDEN);
+        }
     }
+
 }

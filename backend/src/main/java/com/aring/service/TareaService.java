@@ -130,9 +130,15 @@ public class TareaService {
     }
 
     @Transactional
-    public Tarea cambiarEstado(Long id, EstadoRequest request) {
+    public Tarea cambiarEstado(Long id, EstadoRequest request, Long tecnicoAutenticadoId) {
         Tarea tarea = buscarOError(id);
         EstadoTarea nuevo = request.getEstado();
+
+        if (nuevo == EstadoTarea.FINALIZADA
+                && (tecnicoAutenticadoId == null || tarea.getTecnicoCabecera() == null
+                || !tarea.getTecnicoCabecera().getId().equals(tecnicoAutenticadoId))) {
+            throw new ApiException("Solo el técnico de cabecera puede cerrar esta tarea.", HttpStatus.FORBIDDEN);
+        }
 
         if (nuevo == EstadoTarea.FINALIZADA && tarea.getEstado() == EstadoTarea.FINALIZADA) {
             return tarea;
@@ -155,8 +161,13 @@ public class TareaService {
     }
 
     @Transactional
-    public Tarea iniciar(Long id, IniciarRequest request) {
+    public Tarea iniciar(Long id, IniciarRequest request, Long tecnicoAutenticadoId) {
         Tarea tarea = buscarOError(id);
+        if (tecnicoAutenticadoId == null || tarea.getTecnicoCabecera() == null
+                || !tarea.getTecnicoCabecera().getId().equals(tecnicoAutenticadoId)) {
+            throw new ApiException("Solo el técnico de cabecera puede iniciar o retomar esta tarea.",
+                    HttpStatus.FORBIDDEN);
+        }
         if (tarea.getEstado() == EstadoTarea.EN_PROCESO) {
             // Idempotencia para reintentos de la sincronización móvil: si la tarea
             // ya está en proceso se devuelve tal cual, sin duplicar notificaciones.
@@ -182,7 +193,8 @@ public class TareaService {
         String nombreCabecera = cabecera.getNombre() + " " + cabecera.getApellido();
         for (Tecnico invitado : invitados) {
             notificacionService.crear(
-                    "Técnico: " + nombreCabecera + " te ha invitado a realizar la tarea " + tarea.getCodigo() + ".",
+                    "Técnico: " + nombreCabecera + " te registró como ayudante en el informe de la tarea "
+                            + tarea.getCodigo() + ". La ejecución corresponde al técnico de cabecera.",
                     TipoNotificacion.INVITACION,
                     tarea.getId(),
                     invitado.getId());
@@ -198,8 +210,8 @@ public class TareaService {
             throw new ApiException("Solo el técnico de cabecera puede administrar los ayudantes.",
                     HttpStatus.FORBIDDEN);
         }
-        if (tarea.getEstado() != EstadoTarea.EN_PROCESO) {
-            throw new ApiException("Los ayudantes solo se pueden modificar mientras la tarea está en proceso.",
+        if (tarea.getEstado() != EstadoTarea.NO_INICIADA) {
+            throw new ApiException("Los ayudantes solo se pueden asignar antes de iniciar la tarea.",
                     HttpStatus.CONFLICT);
         }
 
@@ -237,7 +249,8 @@ public class TareaService {
         for (Tecnico ayudante : nuevosAyudantes) {
             if (!idsActuales.contains(ayudante.getId())) {
                 notificacionService.crear(
-                        "Técnico: " + nombreCabecera + " te ha agregado a la tarea " + tarea.getCodigo() + ".",
+                        "Técnico: " + nombreCabecera + " te registró como ayudante en el informe de la tarea "
+                                + tarea.getCodigo() + ". La ejecución corresponde al técnico de cabecera.",
                         TipoNotificacion.INVITACION, tarea.getId(), ayudante.getId());
             }
         }
@@ -246,7 +259,7 @@ public class TareaService {
 
     @Transactional(readOnly = true)
     public List<Tarea> listarDeTecnico(Long tecnicoId) {
-        return tareaRepository.findAllParaTecnico(tecnicoId);
+        return tareaRepository.findAllDeCabecera(tecnicoId);
     }
 
     @Transactional

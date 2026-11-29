@@ -203,13 +203,18 @@ fun ChipLegenda(color: Color, texto: String) {
 }
 
 @Composable
-fun Tarjeta(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun Tarjeta(
+    modifier: Modifier = Modifier,
+    fondo: Color = Blanco,
+    borde: Color = BordeSuave,
+    content: @Composable ColumnScope.() -> Unit
+) {
     Column(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Blanco)
-            .border(1.dp, BordeSuave, RoundedCornerShape(16.dp))
+            .background(fondo)
+            .border(1.dp, borde, RoundedCornerShape(16.dp))
             .padding(20.dp)
     ) {
         content()
