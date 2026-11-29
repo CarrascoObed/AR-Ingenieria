@@ -62,7 +62,7 @@ object Repositorio {
     suspend fun cargarTecnico(tecnicoId: Int) {
         // La pantalla carga la caché antes de llamar aquí. Si falla la API, se propaga
         // el error para no presentar una caché vacía como si el servidor no tuviera tareas.
-        val respuesta = ApiService.tareasMias()
+        val respuesta = ApiService.tareasMias(tecnicoId)
         val tareasServidor = tareasDesdeJson(respuesta)
         OfflineTaskCache.save(tecnicoId, tareasServidor)
         val ts = tareasServidor.map(::conEstadoLocal)

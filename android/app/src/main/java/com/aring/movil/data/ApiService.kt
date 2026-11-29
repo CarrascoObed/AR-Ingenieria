@@ -53,8 +53,8 @@ object ApiService {
         return respuesta.optString("token")
     }
 
-    suspend fun tareasMias(): JSONArray =
-        parsearArreglo(ejecutar("GET", "/api/tareas/mias"))
+    suspend fun tareasMias(tecnicoId: Int): JSONArray =
+        parsearArreglo(ejecutar("GET", "/api/tareas/mias?tecnicoId=$tecnicoId"))
 
     suspend fun iniciarTarea(id: Int, ayudantesIds: List<Int>): JSONObject {
         val arr = JSONArray()
