@@ -24,23 +24,15 @@ class TrifasicoViewModel(private val tareaId: Int, private val inspectionId: Str
     private val _changeVersion = MutableStateFlow(0)
     val changeVersion: StateFlow<Int> = _changeVersion.asStateFlow()
 
-    init {
-        if (borradorInicial?.finished == true) {
-            _state.value = _state.value.copy(finished = false)
-            TableroDraftStore.guardarTrifasico(tareaId, _state.value, inspectionId)
-        }
-    }
-
     private fun cambiar(transformar: (TrifasicoState) -> TrifasicoState) {
         _state.update(transformar)
         _changeVersion.update { it + 1 }
-        TableroDraftStore.guardarTrifasico(tareaId, _state.value, inspectionId)
     }
 
     fun startNewInspection() {
         val nuevo = TrifasicoState(inspectionId = inspectionId)
         _state.value = nuevo
-        TableroDraftStore.guardarTrifasico(tareaId, nuevo, inspectionId)
+        _changeVersion.update { it + 1 }
     }
 
     fun setDescripcion(value: String) =
@@ -205,5 +197,6 @@ class TrifasicoViewModel(private val tareaId: Int, private val inspectionId: Str
 
     fun finalize() {
         cambiar { it.copy(finished = true) }
+        TableroDraftStore.guardarTrifasico(tareaId, _state.value, inspectionId)
     }
 }

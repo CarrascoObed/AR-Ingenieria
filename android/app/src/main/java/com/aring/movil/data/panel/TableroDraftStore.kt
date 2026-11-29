@@ -80,6 +80,8 @@ object TableroDraftStore {
         val duplicado: Boolean = false
     )
 
+    private fun esTableroGuardado(json: JSONObject): Boolean = json.optBoolean("finished")
+
     fun listar(
         tareaId: Int,
         tecnicoIdOverride: Int? = null,
@@ -109,6 +111,7 @@ object TableroDraftStore {
                     prefs.edit().putString(k, json.toString()).apply()
                 }
                 val tipo = p[0]
+                if (!esTableroGuardado(json)) return@mapNotNull null
                 Borrador(
                     id = p.getOrElse(1) { "legacy" },
                     tipo = tipo,
@@ -123,7 +126,7 @@ object TableroDraftStore {
                 )
             }.getOrNull()
         }
-        // El orden se fija al crear el borrador y no cambia al completarlo o editarlo.
+        // Solo los tableros confirmados aparecen en la lista; editar conserva su fecha y orden.
         val ordenados = guardados.sortedWith(compareBy<Borrador>(
             { it.fechaCreacion.takeIf { fecha -> fecha > 0 } ?: it.fechaFinalizacion.takeIf { fecha -> fecha > 0 } ?: Long.MAX_VALUE },
             { it.id }
@@ -154,6 +157,7 @@ object TableroDraftStore {
             runCatching {
                 JSONObject(raw).let { json ->
                     if (sesionActual == null || json.optString("taskSession") != sesionActual) return@let false
+                    if (!esTableroGuardado(json)) return@let false
                     val id = key.removePrefix(prefix).split('_', limit = 2).getOrElse(1) { "legacy" }
                     if (id == inspectionId) return@let false
                     firmaRegistro(
@@ -222,8 +226,12 @@ object TableroDraftStore {
     private fun siguienteOrdenCreacion(tareaId: Int, tecnicoId: Int): Long {
         val prefix = "draft_${tecnicoId}_${tareaId}_"
         val ultimoOrden = prefs.all.entries.asSequence()
-            .filter { (key, raw) -> key.startsWith(prefix) && raw is String }
-            .mapNotNull { (_, raw) -> runCatching { JSONObject(raw as String).optLong("createdAt") }.getOrNull() }
+            .filter { (storageKey, raw) -> storageKey.startsWith(prefix) && raw is String }
+            .mapNotNull { (_, raw) ->
+                runCatching {
+                    JSONObject(raw as String).takeIf(::esTableroGuardado)?.optLong("createdAt")
+                }.getOrNull()
+            }
             .maxOrNull() ?: 0L
         return maxOf(System.currentTimeMillis(), ultimoOrden + 1L)
     }
