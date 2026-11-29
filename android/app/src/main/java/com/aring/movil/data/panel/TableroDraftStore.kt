@@ -126,17 +126,22 @@ object TableroDraftStore {
                 )
             }.getOrNull()
         }
-        // Los registros antiguos sin nombre se generaban como copias vacías.
-        // Se conserva solo el primero como recuperación posible; no se borran del teléfono.
+        // La descripción es obligatoria para guardar un tablero. Los registros
+        // antiguos sin nombre son borradores/copias incompletas y no deben aparecer
+        // como tableros realizados ni contaminar el orden o el conteo.
         val orden = compareBy<Borrador>(
             { it.fechaCreacion.takeIf { fecha -> fecha > 0 } ?: it.fechaFinalizacion.takeIf { fecha -> fecha > 0 } ?: Long.MAX_VALUE },
             { it.id }
         )
-        val registrosConNombre = guardados.filter { it.descripcion.isNotBlank() }
-        val registroSinNombreRecuperable = guardados
-            .filter { it.descripcion.isBlank() }
-            .minWithOrNull(orden)
-        val ordenados = (registrosConNombre + listOfNotNull(registroSinNombreRecuperable)).sortedWith(orden)
+        val registrosInvalidos = guardados.filter { it.descripcion.isBlank() }
+        if (registrosInvalidos.isNotEmpty()) {
+            val editor = prefs.edit()
+            registrosInvalidos.forEach { registro ->
+                editor.remove(key(tareaId, registro.tipo, registro.id, tecnicoId))
+            }
+            editor.apply()
+        }
+        val ordenados = guardados.filter { it.descripcion.isNotBlank() }.sortedWith(orden)
         val idsDuplicados = ordenados.groupBy(::firmaRegistro).values.flatMap { grupo ->
             grupo.drop(1).map { it.id }
         }.toSet()
