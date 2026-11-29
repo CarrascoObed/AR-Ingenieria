@@ -12,13 +12,13 @@ object TrifasicoConfig {
         VariableDef("tri_corriente1", "Corriente I (1)", "Amp"),
         VariableDef("tri_corriente2", "Corriente I (2)", "Amp"),
         VariableDef("tri_corriente3", "Corriente I (3)", "Amp"),
-        VariableDef("tri_vf1f2", "Voltaje F1 - F2", "V"),
-        VariableDef("tri_vf1f3", "Voltaje F1 - F3", "V"),
-        VariableDef("tri_vf2f3", "Voltaje F2 - F3", "V"),
-        VariableDef("tri_vf1n", "Voltaje F1 - N", "V"),
-        VariableDef("tri_vf2n", "Voltaje F2 - N", "V"),
-        VariableDef("tri_vf3n", "Voltaje F3 - N", "V"),
-        VariableDef("tri_vnt", "Voltaje N - T", "V"),
+        VariableDef("tri_vf1f2", "Voltaje F1 - F2", "Volt"),
+        VariableDef("tri_vf1f3", "Voltaje F1 - F3", "Volt"),
+        VariableDef("tri_vf2f3", "Voltaje F2 - F3", "Volt"),
+        VariableDef("tri_vf1n", "Voltaje F1 - N", "Volt"),
+        VariableDef("tri_vf2n", "Voltaje F2 - N", "Volt"),
+        VariableDef("tri_vf3n", "Voltaje F3 - N", "Volt"),
+        VariableDef("tri_vnt", "Voltaje N - T", "Volt"),
         VariableDef("tri_temp", "Temperatura", "°C")
     )
 

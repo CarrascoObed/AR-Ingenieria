@@ -93,6 +93,13 @@ class MonofasicoViewModel(private val tareaId: Int, private val inspectionId: St
             )
         }
 
+    fun setMeasurementUnit(variableId: String, unit: String) =
+        cambiar { st ->
+            st.copy(measurements = st.measurements.map {
+                if (it.variableId == variableId) it.copy(unit = unit) else it
+            })
+        }
+
     fun setMeasurementPhoto(variableId: String, path: String?) =
         cambiar { st ->
             st.copy(

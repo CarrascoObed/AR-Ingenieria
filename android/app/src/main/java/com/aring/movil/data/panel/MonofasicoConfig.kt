@@ -10,8 +10,8 @@ object MonofasicoConfig {
 
     val variables: List<VariableDef> = listOf(
         VariableDef("mono_corriente", "Corriente I", "Amp"),
-        VariableDef("mono_vfn", "Voltaje F - N", "V"),
-        VariableDef("mono_vnt", "Voltaje N - T", "V"),
+        VariableDef("mono_vfn", "Voltaje F - N", "Volt"),
+        VariableDef("mono_vnt", "Voltaje N - T", "Volt"),
         VariableDef("mono_termografia", "Termografía", "°C")
     )
 

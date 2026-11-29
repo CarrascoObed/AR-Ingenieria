@@ -301,8 +301,16 @@ object TableroDraftStore {
         }
     }
 
-    private fun medicionesJson(items: List<Triple<String, String, String?>>): JSONArray = JSONArray().apply {
-        items.forEach { (id, v, p) -> put(JSONObject().put("id", id).put("v", v).put("p", p ?: "")) }
+    private data class MeasurementDraft(val id: String, val value: String, val path: String?, val unit: String?)
+
+    private fun medicionesJson(items: List<MeasurementDraft>): JSONArray = JSONArray().apply {
+        items.forEach { item ->
+            put(JSONObject()
+                .put("id", item.id)
+                .put("v", item.value)
+                .put("p", item.path ?: "")
+                .put("u", item.unit ?: ""))
+        }
     }
 
     private data class ChecklistDraft(val id: String, val status: ChecklistStatus?, val photoPaths: List<String>, val observation: String)
@@ -338,7 +346,7 @@ object TableroDraftStore {
         o.put("reaprieteFoto", st.reaprietePhoto.orEmpty())
         o.put("aseoFoto", st.aseoPhoto.orEmpty())
         o.put("previousPhotos", fotosJson(st.previousPhotos))
-        o.put("mediciones", medicionesJson(st.measurements.map { Triple(it.variableId, it.value, it.photoPath) }))
+        o.put("mediciones", medicionesJson(st.measurements.map { MeasurementDraft(it.variableId, it.value, it.photoPath, it.unit) }))
         o.put("measurementEvidenceMode", st.measurementEvidenceMode.name)
         o.put("measurementGroupPhotos", JSONObject(st.measurementGroupPhotos))
         o.put("checklistSchemaVersion", 3)
@@ -355,18 +363,24 @@ object TableroDraftStore {
         o.put("reaprieteFoto", st.reaprietePhoto.orEmpty())
         o.put("aseoFoto", st.aseoPhoto.orEmpty())
         o.put("previousPhotos", fotosJson(st.previousPhotos))
-        o.put("mediciones", medicionesJson(st.measurements.map { Triple(it.variableId, it.value, it.photoPath) }))
+        o.put("mediciones", medicionesJson(st.measurements.map { MeasurementDraft(it.variableId, it.value, it.photoPath, it.unit) }))
         o.put("checklistSchemaVersion", 3)
         o.put("checklist", checklistJson(st.checklist.map { ChecklistDraft(it.itemId, it.status, it.photoPaths, it.observation) }))
         return o
     }
 
-    private fun medicionesDesdeJson(arr: JSONArray?, base: Map<String, Pair<String, String?>>): Map<String, Pair<String, String?>> {
+    private fun medicionesDesdeJson(arr: JSONArray?, base: Map<String, MeasurementDraft>): Map<String, MeasurementDraft> {
         val mapa = base.toMutableMap()
         arr?.let { a ->
             for (j in 0 until a.length()) {
                 val e = a.getJSONObject(j)
-                mapa[e.getString("id")] = e.optString("v") to e.optString("p").ifEmpty { null }
+                val id = e.getString("id")
+                mapa[id] = MeasurementDraft(
+                    id = id,
+                    value = e.optString("v"),
+                    path = e.optString("p").ifEmpty { null },
+                    unit = e.optString("u").ifEmpty { null }
+                )
             }
         }
         return mapa
@@ -427,7 +441,7 @@ object TableroDraftStore {
             previousPhotos = fotosDesdeJson(o.optJSONArray("previousPhotos")),
             measurements = base.measurements.map { m ->
                 val d = mediciones[m.variableId]
-                m.copy(value = d?.first ?: "", photoPath = d?.second)
+                m.copy(value = d?.value ?: "", photoPath = d?.path, unit = d?.unit ?: m.unit)
             },
             measurementEvidenceMode = runCatching {
                 MeasurementEvidenceMode.valueOf(o.optString("measurementEvidenceMode", MeasurementEvidenceMode.INDIVIDUAL.name))
@@ -465,7 +479,7 @@ object TableroDraftStore {
             previousPhotos = fotosDesdeJson(o.optJSONArray("previousPhotos")),
             measurements = base.measurements.map { m ->
                 val d = mediciones[m.variableId]
-                m.copy(value = d?.first ?: "", photoPath = d?.second)
+                m.copy(value = d?.value ?: "", photoPath = d?.path, unit = d?.unit ?: m.unit)
             },
             reaprietePhoto = o.optString("reaprieteFoto").ifEmpty { null },
             aseoPhoto = o.optString("aseoFoto").ifEmpty { null },

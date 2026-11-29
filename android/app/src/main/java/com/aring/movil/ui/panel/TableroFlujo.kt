@@ -29,6 +29,8 @@ import com.aring.movil.camera.OpenCamera
 import com.aring.movil.camera.PhotoBus
 import com.aring.movil.data.TableroExistente
 import com.aring.movil.data.panel.TableroDraftStore
+import com.aring.movil.data.panel.MonofasicoState
+import com.aring.movil.data.panel.TrifasicoState
 import com.aring.movil.data.panel.TYPE_MONOFASICO
 import com.aring.movil.data.panel.TYPE_TRIFASICO
 import com.aring.movil.data.panel.newId
@@ -76,6 +78,45 @@ private val SubPantallaSaver = listSaver<SubPantalla, String>(
     }
 )
 
+private fun cambiosMonofasico(actual: MonofasicoState, original: MonofasicoState): List<String> = buildList {
+    if (actual.registration.descripcion != original.registration.descripcion) add("Descripción")
+    if (actual.registration.ubicacion != original.registration.ubicacion) add("Ubicación")
+    if (actual.registration.nivel != original.registration.nivel) add("Piso")
+    if (actual.previousPhotos != original.previousPhotos) add("Evidencias fotográficas previas")
+    if (actual.reaprietePhoto != original.reaprietePhoto) add("Foto de reapriete")
+    if (actual.aseoPhoto != original.aseoPhoto) add("Foto de aseo")
+    actual.measurements.forEach { measurement ->
+        if (measurement != original.measurements.firstOrNull { it.variableId == measurement.variableId }) add(measurement.label)
+    }
+    actual.checklist.forEach { item ->
+        val before = original.checklist.firstOrNull { it.itemId == item.itemId }
+        if (item.status != before?.status || item.photoPaths != before?.photoPaths) add("Checklist: ${item.label}")
+        if (item.observation != before?.observation) add("Observación: ${item.label}")
+    }
+    if (actual.observations != original.observations) add("Observaciones generales")
+}
+
+private fun cambiosTrifasico(actual: TrifasicoState, original: TrifasicoState): List<String> = buildList {
+    if (actual.registration.descripcion != original.registration.descripcion) add("Descripción")
+    if (actual.registration.ubicacion != original.registration.ubicacion) add("Ubicación")
+    if (actual.registration.nivel != original.registration.nivel) add("Piso")
+    if (actual.registration.tamanioTablero != original.registration.tamanioTablero) add("Tamaño de tablero")
+    if (actual.previousPhotos != original.previousPhotos) add("Evidencias fotográficas previas")
+    if (actual.reaprietePhoto != original.reaprietePhoto) add("Foto de reapriete")
+    if (actual.aseoPhoto != original.aseoPhoto) add("Foto de aseo")
+    if (actual.measurementEvidenceMode != original.measurementEvidenceMode) add("Modo de evidencias de mediciones")
+    actual.measurements.forEach { measurement ->
+        if (measurement != original.measurements.firstOrNull { it.variableId == measurement.variableId }) add(measurement.label)
+    }
+    if (actual.measurementGroupPhotos != original.measurementGroupPhotos) add("Fotos comunes de mediciones")
+    actual.checklist.forEach { item ->
+        val before = original.checklist.firstOrNull { it.itemId == item.itemId }
+        if (item.status != before?.status || item.photoPaths != before?.photoPaths) add("Checklist: ${item.label}")
+        if (item.observation != before?.observation) add("Observación: ${item.label}")
+    }
+    if (actual.observations != original.observations) add("Observaciones generales")
+}
+
 @Composable
 fun TableroFlujo(
     tipo: String,
@@ -93,8 +134,12 @@ fun TableroFlujo(
     }
     val trifasicoState by trifasicoVm.state.collectAsState()
     val monofasicoState by monofasicoVm.state.collectAsState()
-    val trifasicoEdiciones by trifasicoVm.changeVersion.collectAsState()
-    val monofasicoEdiciones by monofasicoVm.changeVersion.collectAsState()
+    val trifasicoOriginal = remember(tareaId, inspectionId) {
+        TableroDraftStore.cargarTrifasico(tareaId, inspectionId) ?: TrifasicoState(inspectionId = inspectionId)
+    }
+    val monofasicoOriginal = remember(tareaId, inspectionId) {
+        TableroDraftStore.cargarMonofasico(tareaId, inspectionId) ?: MonofasicoState(inspectionId = inspectionId)
+    }
     var guardando by remember { mutableStateOf(false) }
     var errorGuardado by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -120,6 +165,8 @@ fun TableroFlujo(
     }
 
     val openCamera: OpenCamera = { phase, category, referenceId, slotIndex, label ->
+        keyboardController?.hide()
+        focusManager.clearFocus(force = true)
         fasePrevia = phase
         PhotoBus.requestPhoto(phase, category, referenceId, slotIndex, label)
         sub = SubPantalla.Camara
@@ -247,13 +294,17 @@ fun TableroFlujo(
         }
 
         SubPantalla.GuardarCambios -> {
-            val modificado = if (tipo == TYPE_TRIFASICO) trifasicoEdiciones > 0 else monofasicoEdiciones > 0
+            val seccionesModificadas = if (tipo == TYPE_TRIFASICO) {
+                cambiosTrifasico(trifasicoState, trifasicoOriginal)
+            } else {
+                cambiosMonofasico(monofasicoState, monofasicoOriginal)
+            }
             GuardarCambiosScreen(
                 titulo = if (eraTerminado) "Guardar cambios" else "Guardar tablero",
                 descripcion = if (tipo == TYPE_TRIFASICO) trifasicoState.registration.descripcion else monofasicoState.registration.descripcion,
                 ubicacion = if (tipo == TYPE_TRIFASICO) trifasicoState.registration.ubicacion else monofasicoState.registration.ubicacion,
                 nivel = if (tipo == TYPE_TRIFASICO) trifasicoState.registration.nivel else monofasicoState.registration.nivel,
-                modificado = modificado,
+                seccionesModificadas = seccionesModificadas,
                 guardando = guardando,
                 error = errorGuardado,
                 onBack = { sub = SubPantalla.Observaciones },
@@ -292,7 +343,7 @@ private fun GuardarCambiosScreen(
     descripcion: String,
     ubicacion: String,
     nivel: String,
-    modificado: Boolean,
+    seccionesModificadas: List<String>,
     guardando: Boolean,
     error: String?,
     onBack: () -> Unit,
@@ -302,15 +353,21 @@ private fun GuardarCambiosScreen(
     PhaseScreen(step = 6, onBack = onBack, onStepSelected = onStepSelected, topBarTitle = titulo, content = {
         SectionTitle(titulo)
         SectionSubtitle("Revisa los datos del tablero y guarda la versión actual.")
-        Card(Modifier.padding(top = 12.dp)) {
+        Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Column(Modifier.padding(16.dp)) {
                 Text(descripcion.ifBlank { "Tablero sin descripción" }, fontWeight = FontWeight.Bold, color = Violeta, fontSize = 18.sp)
                 Text("Ubicación: ${ubicacion.ifBlank { "—" }}", modifier = Modifier.padding(top = 8.dp))
                 Text("Nivel: ${nivel.ifBlank { "—" }}", modifier = Modifier.padding(top = 4.dp))
+                if (seccionesModificadas.isNotEmpty()) {
+                    Text("Secciones modificadas", modifier = Modifier.padding(top = 12.dp), fontWeight = FontWeight.SemiBold)
+                    seccionesModificadas.forEach { seccion ->
+                        Text("• $seccion", modifier = Modifier.padding(top = 4.dp), color = TextoGris)
+                    }
+                }
             }
         }
         Text(
-            text = if (modificado) "Hay cambios pendientes por guardar." else "No hay cambios pendientes.",
+            text = if (seccionesModificadas.isNotEmpty()) "Hay cambios pendientes por guardar." else "No hay cambios pendientes.",
             modifier = Modifier.padding(top = 16.dp), color = TextoGris
         )
         Text(
@@ -318,5 +375,5 @@ private fun GuardarCambiosScreen(
             modifier = Modifier.padding(top = 8.dp), color = TextoGris, fontSize = 13.sp
         )
         error?.let { Text(it, modifier = Modifier.padding(top = 12.dp), color = Color(0xFFB3261E)) }
-    }, onNext = onSave, nextEnabled = modificado && !guardando, nextLoading = guardando)
+    }, onNext = onSave, nextEnabled = seccionesModificadas.isNotEmpty() && !guardando, nextLoading = guardando)
 }

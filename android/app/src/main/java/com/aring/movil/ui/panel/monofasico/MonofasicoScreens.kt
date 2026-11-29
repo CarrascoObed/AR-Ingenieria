@@ -225,6 +225,8 @@ fun MonofasicoVariablesScreen(
                 MeasurementCard(
                     label = measurement.label,
                     unit = measurement.unit,
+                    unitOptions = if (measurement.variableId.contains("corriente")) listOf("Amp", "mA") else emptyList(),
+                    onUnitChange = { vm.setMeasurementUnit(measurement.variableId, it) },
                     value = measurement.value,
                     onValueChange = { vm.setMeasurementValue(measurement.variableId, it) },
                     photoPath = measurement.photoPath,

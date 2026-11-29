@@ -276,7 +276,7 @@ fun PhaseScreen(
                                 .padding(end = 8.dp)
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Violeta)
+                                .background(if (nextEnabled || nextLoading) Violeta else Color.White)
                         ) {
                             if (nextLoading) {
                                 CircularProgressIndicator(
@@ -288,7 +288,7 @@ fun PhaseScreen(
                                 Icon(
                                     Icons.AutoMirrored.Rounded.ArrowForward,
                                     contentDescription = "Siguiente",
-                                    tint = Color.White,
+                                    tint = if (nextEnabled || nextLoading) Color.White else TextoGris,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
@@ -797,6 +797,8 @@ fun PhotoViewerDialog(path: String, onDismiss: () -> Unit) {
 fun MeasurementCard(
     label: String,
     unit: String,
+    unitOptions: List<String> = emptyList(),
+    onUnitChange: (String) -> Unit = {},
     value: String,
     onValueChange: (String) -> Unit,
     photoPath: String?,
@@ -846,14 +848,42 @@ fun MeasurementCard(
                         )
                     )
                     Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = unit,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextoGris,
-                        modifier = Modifier.width(36.dp),
-                        textAlign = TextAlign.Center
-                    )
+                    if (unitOptions.isNotEmpty()) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            unitOptions.chunked(2).forEach { options ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    options.forEach { option ->
+                                        FilterChip(
+                                            selected = unit == option,
+                                            onClick = { onUnitChange(option) },
+                                            label = { Text(option, fontSize = 12.sp) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = Violeta,
+                                                selectedLabelColor = Color.White,
+                                                containerColor = Color(0xFFF1F0F7),
+                                                labelColor = TextoOscuro
+                                            ),
+                                            border = FilterChipDefaults.filterChipBorder(
+                                                enabled = true,
+                                                selected = unit == option,
+                                                borderColor = Color.Transparent,
+                                                selectedBorderColor = Violeta
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = unit,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextoGris,
+                            modifier = Modifier.width(36.dp),
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
                 if (showError) {
                     Spacer(Modifier.height(4.dp))
