@@ -81,11 +81,7 @@ fun MonofasicoRegistroScreen(
             Spacing16()
             ErrorBanner(error)
         },
-        footer = {
-            PrimaryButton("Siguiente") {
-                avanzar()
-            }
-        }
+        onNext = { avanzar() }
     )
     if (confirmarDuplicado) {
         AlertDialog(
@@ -159,11 +155,9 @@ fun MonofasicoEvidenciasPreviasScreen(
             Spacing12()
             ErrorBanner(error)
         },
-        footer = {
-            PrimaryButton("Siguiente") {
-                val result = vm.validate(2)
-                if (result.valid) onNext() else error = result.message
-            }
+        onNext = {
+            val result = vm.validate(2)
+            if (result.valid) onNext() else error = result.message
         }
     )
 
@@ -300,11 +294,9 @@ fun MonofasicoVariablesScreen(
             Spacing16()
             ErrorBanner(error)
         },
-        footer = {
-            PrimaryButton("Siguiente") {
-                val result = vm.validate(3)
-                if (result.valid) onNext() else error = result.message
-            }
+        onNext = {
+            val result = vm.validate(3)
+            if (result.valid) onNext() else error = result.message
         }
     )
 
@@ -382,11 +374,9 @@ fun MonofasicoChecklistScreen(
             Spacing16()
             ErrorBanner(error)
         },
-        footer = {
-            PrimaryButton("Siguiente") {
-                val result = vm.validate(4)
-                if (result.valid) onNext() else error = result.message
-            }
+        onNext = {
+            val result = vm.validate(4)
+            if (result.valid) onNext() else error = result.message
         }
     )
 
@@ -424,11 +414,6 @@ fun MonofasicoObservacionesScreen(
                     .map { it.label to it.observation }
             )
         },
-        footer = {
-            PrimaryButton(
-                text = "Continuar a guardar",
-                onClick = onNext
-            )
-        }
+        onNext = onNext
     )
 }

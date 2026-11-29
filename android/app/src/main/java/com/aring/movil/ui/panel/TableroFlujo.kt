@@ -45,7 +45,6 @@ import com.aring.movil.ui.panel.trifasico.TrifasicoRegistroScreen
 import com.aring.movil.ui.panel.trifasico.TrifasicoVariablesScreen
 import com.aring.movil.ui.panel.trifasico.TrifasicoViewModel
 import com.aring.movil.ui.panel.common.PhaseScreen
-import com.aring.movil.ui.panel.common.PrimaryButton
 import com.aring.movil.ui.panel.common.SectionSubtitle
 import com.aring.movil.ui.panel.common.SectionTitle
 import com.aring.movil.ui.theme.TextoGris
@@ -319,12 +318,5 @@ private fun GuardarCambiosScreen(
             modifier = Modifier.padding(top = 8.dp), color = TextoGris, fontSize = 13.sp
         )
         error?.let { Text(it, modifier = Modifier.padding(top = 12.dp), color = Color(0xFFB3261E)) }
-    }, footer = {
-        PrimaryButton(
-            text = titulo,
-            enabled = modificado && !guardando,
-            loading = guardando,
-            onClick = onSave
-        )
-    })
+    }, onNext = onSave, nextEnabled = modificado && !guardando, nextLoading = guardando)
 }

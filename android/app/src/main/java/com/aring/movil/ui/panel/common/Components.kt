@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +29,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
@@ -253,7 +252,9 @@ fun PhaseScreen(
     onStepSelected: ((Int) -> Unit)? = null,
     topBarTitle: String,
     content: @Composable ColumnScope.() -> Unit,
-    footer: @Composable ColumnScope.() -> Unit = {}
+    onNext: (() -> Unit)? = null,
+    nextEnabled: Boolean = true,
+    nextLoading: Boolean = false
 ) {
     BackHandler(onBack = onBack)
     Scaffold(
@@ -266,21 +267,37 @@ fun PhaseScreen(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver", tint = TextoOscuro)
                     }
                 },
+                actions = {
+                    if (onNext != null) {
+                        IconButton(
+                            onClick = onNext,
+                            enabled = nextEnabled && !nextLoading,
+                            modifier = Modifier
+                                .padding(end = 8.dp)
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Violeta)
+                        ) {
+                            if (nextLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = "Siguiente",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White)
             )
         },
-        bottomBar = {
-            Surface(color = Color.White, shadowElevation = 8.dp) {
-                Column(
-                    Modifier
-                        .navigationBarsPadding()
-                        .imePadding()
-                        .padding(16.dp)
-                ) {
-                    footer()
-                }
-            }
-        }
     ) { padding ->
         Column(
             modifier = Modifier
