@@ -1388,6 +1388,33 @@ input, select, textarea {
   padding: 7px;
   font: inherit;
 }
+.valor-reparacion-celda {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 135px;
+}
+.valor-reparacion-celda > span {
+  flex: 0 0 auto;
+  color: #4b2495;
+  font-weight: 700;
+}
+.tabla-valorizacion .valor-reparacion-celda input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #c7cddd;
+  border-radius: 6px;
+  background: rgba(255,255,255,.82);
+  padding: 7px;
+  font: inherit;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.tabla-valorizacion .valor-reparacion-celda input::-webkit-outer-spin-button,
+.tabla-valorizacion .valor-reparacion-celda input::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
 .tabla-valorizacion textarea { min-height: 48px; resize: vertical; }
 .tabla-valorizacion textarea:focus, .tabla-valorizacion select:focus { outline: 2px solid var(--violeta); }
 .boton-eliminar-fila { color: var(--rojo-error); }

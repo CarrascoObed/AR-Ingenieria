@@ -569,9 +569,12 @@ export default function Documentos() {
                               <option value="">Seleccionar</option><option value="GRAVE">Grave</option>
                               <option value="MEDIA">Observación media</option><option value="LEVE">Observación leve</option>
                             </select></td>
-                            <td><input aria-label={`Valor de reparación ${fila.descripcion}`} type="number" min="0" step="0.01"
-                              value={fila.valorReparacion || ''} placeholder="—"
-                              onChange={(e) => cambiarFila(fila.id, 'valorReparacion', e.target.value)} /></td>
+                            <td><div className="valor-reparacion-celda">
+                              <span aria-hidden="true">$</span>
+                              <input aria-label={`Valor de reparación ${fila.descripcion}`} type="number" min="0" step="0.01"
+                                value={fila.valorReparacion || ''} placeholder="Escribir valor"
+                                onChange={(e) => cambiarFila(fila.id, 'valorReparacion', e.target.value)} />
+                            </div></td>
                             <td><button className="icono-btn boton-eliminar-fila" title="Eliminar fila" aria-label="Eliminar fila"
                               onClick={() => {
                                 if (window.confirm('¿Eliminar esta observación de la valorización?')) {
