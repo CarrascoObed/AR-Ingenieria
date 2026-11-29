@@ -1,10 +1,11 @@
 package com.aring.movil.ui.panel
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.ScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
@@ -115,6 +116,7 @@ private fun TarjetaTipoTablero(
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun TableroSeleccion(
     tarea: Tarea,
     borradores: List<TableroDraftStore.Borrador> = emptyList(),
