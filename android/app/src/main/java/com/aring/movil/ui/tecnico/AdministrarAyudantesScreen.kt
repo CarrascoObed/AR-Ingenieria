@@ -12,10 +12,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -124,7 +124,7 @@ fun AdministrarAyudantesScreen(
         )
         Spacer(Modifier.height(18.dp))
 
-        SeccionFormulario("Ayudantes asignados a la tarea") {
+        SeccionFormulario("Ayudantes de mantención") {
             if (cargandoTecnicos) {
                 Text("Cargando técnicos del sistema…", color = TextoGris, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))
@@ -152,8 +152,16 @@ fun AdministrarAyudantesScreen(
                             onSeleccionar = { ayudantes[indice] = it }
                         )
                     }
-                    IconButton(onClick = { ayudantes.removeAt(indice) }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Eliminar ayudante", tint = TextoGris)
+                    IconButton(
+                        onClick = { ayudantes.removeAt(indice) },
+                        modifier = Modifier.padding(top = 22.dp).size(44.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Delete,
+                            contentDescription = "Eliminar ayudante",
+                            tint = com.aring.movil.ui.theme.RojoError,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -187,7 +195,7 @@ fun AdministrarAyudantesScreen(
         }
 
         BtnPrimario(
-            texto = "Guardar ayudantes",
+            texto = "Guardar cambios",
             modifier = Modifier.fillMaxWidth(),
             cargando = guardando
         ) {

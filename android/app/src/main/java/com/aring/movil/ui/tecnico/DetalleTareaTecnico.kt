@@ -128,7 +128,7 @@ fun DetalleTareaTecnico(
             }
             Spacer(Modifier.height(14.dp))
             Tarjeta {
-                Text("Ayudantes de la tarea", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextoGris)
+                Text("Ayudantes de mantención", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextoGris)
                 Spacer(Modifier.height(4.dp))
                 Text(
                     ayudantes.joinToString("\n").ifBlank { "Sin ayudantes asignados" },
