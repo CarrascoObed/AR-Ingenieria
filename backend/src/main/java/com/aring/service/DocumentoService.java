@@ -974,10 +974,12 @@ public class DocumentoService {
 
         List<ChecklistTablero> checklist = new ArrayList<>(informe.getChecklist());
         checklist.sort(Comparator.comparingLong(item -> item.getId() == null ? 0L : item.getId()));
-        List<List<ChecklistTablero>> columnasChecklist = dividirChecklistEnCuatroColumnas(checklist);
+        int cantidadColumnasChecklist = informe.getTipoTablero() == TipoTablero.TRIFASICO ? 3 : 4;
+        List<List<ChecklistTablero>> columnasChecklist = dividirChecklist(checklist, cantidadColumnasChecklist);
         int cantidadFilasChecklist = columnasChecklist.stream().mapToInt(List::size).max().orElse(0);
         int cantidadFilas = Math.max(filasMediciones.size(), cantidadFilasChecklist);
-        XWPFTable tabla = document.createTable(cantidadFilas + 2, 10);
+        int cantidadColumnasTabla = 2 + cantidadColumnasChecklist * 2;
+        XWPFTable tabla = document.createTable(cantidadFilas + 2, cantidadColumnasTabla);
         tabla.setWidth("100%");
         tabla.setTableAlignment(TableRowAlign.LEFT);
         CTTblPr tblPr = tabla.getCTTbl().getTblPr();
@@ -996,26 +998,47 @@ public class DocumentoService {
             borde.setColor("C9CFE0");
         }
 
-        String[] anchos = {"2300", "900", "1300", "600", "1300", "600", "1300", "600", "1300", "600"};
+        String[] anchos = new String[cantidadColumnasTabla];
+        anchos[0] = "2300";
+        anchos[1] = "900";
+        int anchoGrupoBase = 7600 / cantidadColumnasChecklist;
+        int anchoGrupoRestante = 7600 % cantidadColumnasChecklist;
+        int anchoResultado = 600;
+        for (int columna = 0; columna < cantidadColumnasChecklist; columna++) {
+            int anchoGrupoChecklist = anchoGrupoBase + (columna < anchoGrupoRestante ? 1 : 0);
+            anchos[2 + columna * 2] = Integer.toString(anchoGrupoChecklist - anchoResultado);
+            anchos[3 + columna * 2] = Integer.toString(anchoResultado);
+        }
         XWPFTableRow encabezados = tabla.getRow(0);
         encabezados.getCtRow().addNewTrPr().addNewCantSplit();
-        for (int inicioGrupo = 8; inicioGrupo >= 2; inicioGrupo -= 2) {
-            combinarCeldasHorizontales(encabezados, inicioGrupo, 2);
+        for (int columna = cantidadColumnasChecklist - 1; columna >= 0; columna--) {
+            combinarCeldasHorizontales(encabezados, 2 + columna * 2, 2);
         }
         combinarCeldasHorizontales(encabezados, 0, 2);
-        String[] titulos = {"Variables medidas", "Checklist de inspección (1/4)", "Checklist de inspección (2/4)",
-                "Checklist de inspección (3/4)", "Checklist de inspección (4/4)"};
-        String[] anchosTitulos = {"3200", "1900", "1900", "1900", "1900"};
-        for (int columna = 0; columna < 5; columna++) {
+        String[] titulos = new String[1 + cantidadColumnasChecklist];
+        String[] anchosTitulos = new String[1 + cantidadColumnasChecklist];
+        titulos[0] = "Variables medidas";
+        anchosTitulos[0] = "3200";
+        for (int columna = 0; columna < cantidadColumnasChecklist; columna++) {
+            int anchoGrupoChecklist = anchoGrupoBase + (columna < anchoGrupoRestante ? 1 : 0);
+            titulos[columna + 1] = "Checklist de inspección (" + (columna + 1) + "/" + cantidadColumnasChecklist + ")";
+            anchosTitulos[columna + 1] = Integer.toString(anchoGrupoChecklist);
+        }
+        for (int columna = 0; columna < titulos.length; columna++) {
             configurarCeldaTablaCompacta(encabezados.getCell(columna), titulos[columna],
                     "4B2495", "FFFFFF", true, false, anchosTitulos[columna], 8);
         }
 
         XWPFTableRow subencabezados = tabla.getRow(1);
         subencabezados.getCtRow().addNewTrPr().addNewCantSplit();
-        String[] titulosColumnas = {"Variable", "Valor", "Punto revisado", "Resultado", "Punto revisado", "Resultado",
-                "Punto revisado", "Resultado", "Punto revisado", "Resultado"};
-        for (int columna = 0; columna < 10; columna++) {
+        String[] titulosColumnas = new String[cantidadColumnasTabla];
+        titulosColumnas[0] = "Variable";
+        titulosColumnas[1] = "Valor";
+        for (int columna = 0; columna < cantidadColumnasChecklist; columna++) {
+            titulosColumnas[2 + columna * 2] = "Punto revisado";
+            titulosColumnas[3 + columna * 2] = "Resultado";
+        }
+        for (int columna = 0; columna < cantidadColumnasTabla; columna++) {
             configurarCeldaTablaCompacta(subencabezados.getCell(columna), titulosColumnas[columna],
                     "EDF1F9", "1B6DC1", true, columna == 1 || columna % 2 == 1,
                     anchos[columna], 7);
@@ -1028,7 +1051,7 @@ public class DocumentoService {
             configurarCeldaMedicion(fila, 0, 1,
                     filaIndice < filasMediciones.size() ? filasMediciones.get(filaIndice) : null,
                     fondo, anchos);
-            for (int columnaChecklist = 0; columnaChecklist < 4; columnaChecklist++) {
+            for (int columnaChecklist = 0; columnaChecklist < cantidadColumnasChecklist; columnaChecklist++) {
                 List<ChecklistTablero> puntos = columnasChecklist.get(columnaChecklist);
                 configurarCeldaChecklist(fila, 2 + columnaChecklist * 2, 3 + columnaChecklist * 2,
                         filaIndice < puntos.size() ? puntos.get(filaIndice) : null, fondo, anchos);
@@ -1036,12 +1059,12 @@ public class DocumentoService {
         }
     }
 
-    private List<List<ChecklistTablero>> dividirChecklistEnCuatroColumnas(List<ChecklistTablero> checklist) {
-        List<List<ChecklistTablero>> columnas = new ArrayList<>(4);
-        int cantidadBase = checklist.size() / 4;
-        int sobrantes = checklist.size() % 4;
+    private List<List<ChecklistTablero>> dividirChecklist(List<ChecklistTablero> checklist, int cantidadColumnas) {
+        List<List<ChecklistTablero>> columnas = new ArrayList<>(cantidadColumnas);
+        int cantidadBase = checklist.size() / cantidadColumnas;
+        int sobrantes = checklist.size() % cantidadColumnas;
         int inicio = 0;
-        for (int columna = 0; columna < 4; columna++) {
+        for (int columna = 0; columna < cantidadColumnas; columna++) {
             int cantidad = cantidadBase + (columna < sobrantes ? 1 : 0);
             int fin = inicio + cantidad;
             columnas.add(checklist.subList(inicio, fin));
