@@ -19,21 +19,6 @@ const FORM_VACIO = {
   tecnicoCabeceraId: '',
 };
 
-const CLAVE_OCULTAS = 'aring_finalizadas_ocultas';
-
-function leerOcultas() {
-  try {
-    const ids = JSON.parse(localStorage.getItem(CLAVE_OCULTAS));
-    return Array.isArray(ids) ? new Set(ids) : new Set();
-  } catch {
-    return new Set();
-  }
-}
-
-function guardarOcultas(ids) {
-  localStorage.setItem(CLAVE_OCULTAS, JSON.stringify(Array.from(ids)));
-}
-
 /** Minúsculas sin tildes ni 'ñ': hace la búsqueda insensible a acentos. */
 function normalizar(texto) {
   return (texto || '')
@@ -62,14 +47,16 @@ export default function Tareas() {
 
   const [eliminando, setEliminando] = useState(null);
   const [confirmarAbierto, setConfirmarAbierto] = useState(false);
-  const [confirmarLimpiar, setConfirmarLimpiar] = useState(false);
+
+  const tareasActivas = (lista) => lista.filter(
+    (tarea) => tarea.estado === 'No iniciada' || tarea.estado === 'En proceso',
+  );
 
   const cargar = async (silencioso = false) => {
     if (silencioso) {
       try {
         const res = await api.get('/tareas');
-        const ocultas = leerOcultas();
-        setTareas(res.data.filter((t) => !ocultas.has(t.id)));
+        setTareas(tareasActivas(res.data));
       } catch {
         // Si falla una actualización en segundo plano, conserva los datos visibles.
       }
@@ -82,8 +69,7 @@ export default function Tareas() {
         api.get('/tareas'),
         api.get('/tecnicos'),
       ]);
-      const ocultas = leerOcultas();
-      setTareas(resTareas.data.filter((t) => !ocultas.has(t.id)));
+      setTareas(tareasActivas(resTareas.data));
       setTecnicos(resTecnicos.data);
     } catch (err) {
       setError(mensajeError(err));
@@ -213,18 +199,6 @@ export default function Tareas() {
   const sinCoincidencia =
     crearAbierto && sugerenciasAbiertas && textoBusqueda !== '' && clientes.length > 0 && sugerencias.length === 0;
 
-  const limpiarFinalizadas = () => {
-    const ocultas = leerOcultas();
-    tareas.forEach((t) => {
-      if (t.estado === 'Finalizada') ocultas.add(t.id);
-    });
-    guardarOcultas(ocultas);
-    setTareas((prev) => prev.filter((t) => t.estado !== 'Finalizada'));
-    setConfirmarLimpiar(false);
-    setAviso('Las tareas finalizadas fueron ocultadas de la lista.');
-    setTimeout(() => setAviso(''), 5000);
-  };
-
   return (
     <div>
       <h1 className="titulo-pagina">Tareas</h1>
@@ -248,12 +222,6 @@ export default function Tareas() {
           <Plus size={18} />
           Crear tarea
         </button>
-        {tareas.some((t) => t.estado === 'Finalizada') && (
-          <button className="btn btn-secundario" onClick={() => setConfirmarLimpiar(true)}>
-            <Trash2 size={18} />
-            Limpiar finalizadas
-          </button>
-        )}
       </div>
 
       {cargando ? (
@@ -467,14 +435,6 @@ export default function Tareas() {
         onCancelar={() => setConfirmarAbierto(false)}
       />
 
-      <Confirmar
-        abierto={confirmarLimpiar}
-        titulo="Limpiar tareas finalizadas"
-        mensaje="¿Está seguro de limpiar la lista de tareas finalizadas? Solo se ocultarán de la lista; no se eliminará información de la base de datos."
-        confirmarTexto="Limpiar"
-        onConfirmar={limpiarFinalizadas}
-        onCancelar={() => setConfirmarLimpiar(false)}
-      />
     </div>
   );
 }

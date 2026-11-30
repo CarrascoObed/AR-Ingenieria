@@ -14,7 +14,7 @@ import SuperPanel from './pages/SuperPanel';
 
 function Layout({ base = '/', mostrarMenu = true }) {
   const location = useLocation();
-  const contenidoAmplio = /\/(clientes|tecnicos|tareas)$/.test(location.pathname);
+  const contenidoAmplio = /\/(clientes|tecnicos|tareas|documentos)$/.test(location.pathname);
 
   return (
     <>

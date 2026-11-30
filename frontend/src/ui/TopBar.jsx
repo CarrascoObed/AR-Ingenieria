@@ -13,9 +13,9 @@ export default function TopBar() {
   const [notificaciones, setNotificaciones] = useState([]);
   const [notifAbierto, setNotifAbierto] = useState(false);
   const [confirmarSalida, setConfirmarSalida] = useState(false);
-  const [segundosRestantes, setSegundosRestantes] = useState(60);
+  const [segundosRestantes, setSegundosRestantes] = useState(5);
   const notifRef = useRef(null);
-  const cuentaRegresivaRef = useRef(60);
+  const cuentaRegresivaRef = useRef(5);
 
   const noLeidas = notificaciones.filter((n) => !n.leida).length;
 
@@ -36,8 +36,8 @@ export default function TopBar() {
     const intervalo = window.setInterval(() => {
       cuentaRegresivaRef.current -= 1;
       if (cuentaRegresivaRef.current <= 0) {
-        cuentaRegresivaRef.current = 60;
-        setSegundosRestantes(60);
+        cuentaRegresivaRef.current = 5;
+        setSegundosRestantes(5);
         window.dispatchEvent(new Event('aring:refresh-data'));
         cargarNotificaciones();
       } else {

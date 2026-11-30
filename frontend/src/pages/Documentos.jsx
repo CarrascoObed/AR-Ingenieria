@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Check, ChevronDown, ChevronUp, Download, FileCheck2, FileSpreadsheet, FileText, History, Pencil, Trash2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Check, ChevronDown, ChevronUp, Download, FileCheck2, FileSpreadsheet, FileText, History, Pencil, Search, Trash2, X } from 'lucide-react';
 import { api, mensajeError, mensajeErrorBlob } from '../api/client';
 
 function FiltrosFechas({ filtro, setFiltro }) {
@@ -66,6 +66,15 @@ function IndicadorDescarga({ progreso }) {
   );
 }
 
+function FiltroTexto({ ariaLabel, ...props }) {
+  return (
+    <span className="filtro-texto-con-icono">
+      <Search size={14} aria-hidden="true" />
+      <input aria-label={ariaLabel} {...props} />
+    </span>
+  );
+}
+
 export default function Documentos() {
   const [filtroHistorial, setFiltroHistorial] = useState({
     fechaDesde: '',
@@ -89,14 +98,19 @@ export default function Documentos() {
   const [cargandoRevision, setCargandoRevision] = useState(false);
   const [guardandoRevision, setGuardandoRevision] = useState(false);
   const [generandoInforme, setGenerandoInforme] = useState(false);
+  const cargandoListasRef = useRef(false);
 
   useEffect(() => () => {
     if (vistaPreviaUrl) URL.revokeObjectURL(vistaPreviaUrl);
   }, [vistaPreviaUrl]);
 
-  const cargarListasInformes = useCallback(async () => {
-    setCargandoTareas(true);
-    setError('');
+  const cargarListasInformes = useCallback(async ({ silencioso = false } = {}) => {
+    if (cargandoListasRef.current) return;
+    cargandoListasRef.current = true;
+    if (!silencioso) {
+      setCargandoTareas(true);
+      setError('');
+    }
     try {
       const [pendientes, definitivos] = await Promise.all([
         api.get('/documentos/informes/pendientes'),
@@ -105,13 +119,22 @@ export default function Documentos() {
       setTareasPendientes(pendientes.data);
       setInformesDefinitivos(definitivos.data);
     } catch (err) {
-      setError(err?.response?.data?.mensaje || 'No se pudieron cargar las listas de informes.');
+      if (!silencioso) {
+        setError(err?.response?.data?.mensaje || 'No se pudieron cargar las listas de informes.');
+      }
     } finally {
-      setCargandoTareas(false);
+      cargandoListasRef.current = false;
+      if (!silencioso) setCargandoTareas(false);
     }
   }, []);
 
   useEffect(() => { cargarListasInformes(); }, [cargarListasInformes]);
+
+  useEffect(() => {
+    const actualizarListas = () => cargarListasInformes({ silencioso: true });
+    window.addEventListener('aring:refresh-data', actualizarListas);
+    return () => window.removeEventListener('aring:refresh-data', actualizarListas);
+  }, [cargarListasInformes]);
 
   const sugerenciasFiltro = (campo) => [...new Set(informesDefinitivos
     .map((informe) => informe[campo])
@@ -378,13 +401,13 @@ export default function Documentos() {
                     <th>Nombre edificio</th><th>Técnico cabecera</th><th>Inicio</th><th>Término</th><th>Word</th></tr>
                   <tr className="fila-filtros-informes">
                     <th><span className="filtro-futuro">Próximamente</span></th>
-                    <th><input aria-label="Filtrar por ID" list="sugerencias-codigos-finales" value={filtrosDefinitivos.codigo}
+                    <th><FiltroTexto ariaLabel="Filtrar por ID" list="sugerencias-codigos-finales" value={filtrosDefinitivos.codigo}
                       onChange={(e) => setFiltrosDefinitivos((f) => ({ ...f, codigo: e.target.value }))} placeholder="ID" /></th>
-                    <th><input aria-label="Filtrar por dirección" list="sugerencias-direcciones-finales" value={filtrosDefinitivos.direccion}
+                    <th><FiltroTexto ariaLabel="Filtrar por dirección" list="sugerencias-direcciones-finales" value={filtrosDefinitivos.direccion}
                       onChange={(e) => setFiltrosDefinitivos((f) => ({ ...f, direccion: e.target.value }))} placeholder="Dirección" /></th>
-                    <th><input aria-label="Filtrar por edificio" list="sugerencias-edificios-finales" value={filtrosDefinitivos.nombreRecinto}
+                    <th><FiltroTexto ariaLabel="Filtrar por edificio" list="sugerencias-edificios-finales" value={filtrosDefinitivos.nombreRecinto}
                       onChange={(e) => setFiltrosDefinitivos((f) => ({ ...f, nombreRecinto: e.target.value }))} placeholder="Edificio" /></th>
-                    <th><input aria-label="Filtrar por técnico" list="sugerencias-tecnicos-finales" value={filtrosDefinitivos.nombreTecnico}
+                    <th><FiltroTexto ariaLabel="Filtrar por técnico" list="sugerencias-tecnicos-finales" value={filtrosDefinitivos.nombreTecnico}
                       onChange={(e) => setFiltrosDefinitivos((f) => ({ ...f, nombreTecnico: e.target.value }))} placeholder="Técnico" /></th>
                     <th><input type="date" aria-label="Filtrar por fecha de inicio" value={filtrosDefinitivos.fechaInicio}
                       onChange={(e) => setFiltrosDefinitivos((f) => ({ ...f, fechaInicio: e.target.value }))} /></th>

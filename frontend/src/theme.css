@@ -1147,6 +1147,7 @@ input, select, textarea {
 
 /* ---------- Documentos ---------- */
 .tarjeta-documento {
+  width: 100%;
   background: var(--blanco);
   border: 1px solid var(--borde-suave);
   border-radius: var(--radio);
@@ -1301,6 +1302,27 @@ input, select, textarea {
 .tarjeta-informes-definitivos .cabecera-lista-informes h3,
 .tarjeta-informes-definitivos .contador-informes {
   color: #287044;
+}
+
+.fila-filtros-informes .filtro-texto-con-icono {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.fila-filtros-informes .filtro-texto-con-icono svg {
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  color: var(--texto-gris);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.fila-filtros-informes .filtro-texto-con-icono input {
+  width: 100%;
+  min-width: 0;
+  padding-left: 26px;
 }
 
 .cabecera-plegable {
