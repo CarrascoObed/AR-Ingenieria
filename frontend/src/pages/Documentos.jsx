@@ -79,6 +79,7 @@ export default function Documentos() {
   const [pantallaRevision, setPantallaRevision] = useState('');
   const [revision, setRevision] = useState(null);
   const [filasEditadas, setFilasEditadas] = useState([]);
+  const [informacionAdicional, setInformacionAdicional] = useState('');
   const [vistaPreviaUrl, setVistaPreviaUrl] = useState('');
   const [cargandoRevision, setCargandoRevision] = useState(false);
   const [guardandoRevision, setGuardandoRevision] = useState(false);
@@ -255,6 +256,7 @@ export default function Documentos() {
       const { data } = await api.get(`/documentos/tareas/${tarea.id}/revision`);
       setRevision(data);
       setFilasEditadas(data.filas || []);
+      setInformacionAdicional(data.informacionAdicional || '');
       await cargarVistaPrevia(tarea.id);
       setPantallaRevision(data.informeFinalizado ? 'definitivo' : 'previa');
     } catch (err) {
@@ -275,11 +277,13 @@ export default function Documentos() {
 
   const abrirEditor = () => {
     setFilasEditadas(revision?.filas || []);
+    setInformacionAdicional(revision?.informacionAdicional || '');
     setPantallaRevision('editor');
   };
 
   const cancelarEditor = () => {
     setFilasEditadas(revision?.filas || []);
+    setInformacionAdicional(revision?.informacionAdicional || '');
     setPantallaRevision('previa');
   };
 
@@ -290,9 +294,11 @@ export default function Documentos() {
     try {
       const { data } = await api.put(`/documentos/tareas/${tareaSeleccionada.id}/revision`, {
         filas: filasEditadas,
+        informacionAdicional,
       });
       setRevision(data);
       setFilasEditadas(data.filas || []);
+      setInformacionAdicional(data.informacionAdicional || '');
       await cargarVistaPrevia(tareaSeleccionada.id);
       setPantallaRevision('previa');
     } catch (err) {
@@ -331,6 +337,16 @@ export default function Documentos() {
   const colorCriticidad = (criticidad) => ({
     GRAVE: '#fce4e4', MEDIA: '#fff0db', LEVE: '#e6f4ea',
   }[criticidad] || '');
+
+  const subtotalNeto = filasEditadas.reduce((suma, fila) => {
+    const valor = Number(String(fila.valorReparacion || '').replace(',', '.'));
+    return suma + (Number.isFinite(valor) && valor > 0 ? valor : 0);
+  }, 0);
+  const iva = Math.round(subtotalNeto * 0.19);
+  const total = subtotalNeto + iva;
+  const formatoPesos = (monto) => new Intl.NumberFormat('es-CL', {
+    maximumFractionDigits: 0,
+  }).format(Math.round(monto));
 
   return (
     <div>
@@ -587,6 +603,19 @@ export default function Documentos() {
                         {!filasEditadas.length && <tr><td colSpan="9" className="valorizacion-vacia">No quedan filas en la valorización.</td></tr>}
                       </tbody>
                     </table>
+                  </div>
+                  <div className="valorizacion-totales" aria-live="polite">
+                    <div><strong>Subtotal neto</strong><span>$ {formatoPesos(subtotalNeto)}</span></div>
+                    <div><strong>IVA (19%)</strong><span>$ {formatoPesos(iva)}</span></div>
+                    <div><strong>Total</strong><span>$ {formatoPesos(total)}</span></div>
+                  </div>
+                  <div className="valorizacion-informacion-adicional">
+                    <label htmlFor="informacion-adicional-informe">Información adicional para el informe final</label>
+                    <p>Escribe aquí el texto que quieres que aparezca en el informe definitivo.</p>
+                    <textarea id="informacion-adicional-informe" value={informacionAdicional}
+                      maxLength={5000} rows={4} placeholder="Escribe la información adicional…"
+                      onChange={(e) => setInformacionAdicional(e.target.value)} />
+                    <small>{informacionAdicional.length}/5000 caracteres</small>
                   </div>
                   <p className="valorizacion-nota">Los datos del tablero son de solo lectura. Puedes editar observaciones y valores de reparación, asignar criticidad o eliminar filas.</p>
                 </div>

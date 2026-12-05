@@ -483,6 +483,12 @@ public class DocumentoService {
 
     @Transactional(readOnly = true)
     public InformeTarea informeTareaWord(Long tareaId, List<FilaValorizacionDto> filasValorizacion) {
+        return informeTareaWord(tareaId, filasValorizacion, "");
+    }
+
+    @Transactional(readOnly = true)
+    public InformeTarea informeTareaWord(Long tareaId, List<FilaValorizacionDto> filasValorizacion,
+                                         String informacionAdicional) {
         Tarea tarea = tareaRepository.findById(tareaId)
                 .orElseThrow(() -> new ApiException("La tarea no existe.",
                         org.springframework.http.HttpStatus.NOT_FOUND));
@@ -493,7 +499,8 @@ public class DocumentoService {
         }
         return new InformeTarea(
                 generarInformeWord(List.of(tarea), Map.of(tarea.getId(), filasValorizacion == null
-                        ? List.of() : List.copyOf(filasValorizacion)), filasValorizacion != null),
+                        ? List.of() : List.copyOf(filasValorizacion)), filasValorizacion != null,
+                        Map.of(tarea.getId(), informacionAdicional == null ? "" : informacionAdicional)),
                 new DatosArchivoTarea(
                         tarea.getCodigo(),
                         tarea.getNombreRecinto(),
@@ -524,6 +531,11 @@ public class DocumentoService {
 
     private byte[] generarInformeWord(List<Tarea> tareas, Map<Long, List<FilaValorizacionDto>> filasPorTarea,
                                      boolean incluirValorizacion) {
+        return generarInformeWord(tareas, filasPorTarea, incluirValorizacion, Map.of());
+    }
+
+    private byte[] generarInformeWord(List<Tarea> tareas, Map<Long, List<FilaValorizacionDto>> filasPorTarea,
+                                     boolean incluirValorizacion, Map<Long, String> informacionPorTarea) {
         try (XWPFDocument document = new XWPFDocument();
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
 
@@ -534,7 +546,8 @@ public class DocumentoService {
                     continue;
                 }
                 agregarInformeTarea(document, tarea, informes,
-                        incluirValorizacion ? filasPorTarea.getOrDefault(tarea.getId(), List.of()) : null);
+                        incluirValorizacion ? filasPorTarea.getOrDefault(tarea.getId(), List.of()) : null,
+                        informacionPorTarea.getOrDefault(tarea.getId(), ""));
                 hayInformes = true;
             }
 
@@ -640,7 +653,8 @@ public class DocumentoService {
     }
 
     private void agregarInformeTarea(XWPFDocument document, Tarea tarea, List<InformeTablero> informes,
-                                     List<FilaValorizacionDto> filasValorizacion) {
+                                     List<FilaValorizacionDto> filasValorizacion,
+                                     String informacionAdicional) {
         agregarPortada(document, tarea, informes);
         saltoPagina(document);
         agregarIndice(document);
@@ -663,7 +677,7 @@ public class DocumentoService {
         agregarRespaldoTermografia(document, informes);
 
         tituloSeccion(document, "6. Resumen de mantenimiento y observaciones.");
-        agregarResumenMantenimiento(document, informes, filasValorizacion);
+        agregarResumenMantenimiento(document, informes, filasValorizacion, informacionAdicional);
 
         tituloSeccion(document, "7. Agradecimientos.");
         parrafoCuerpo(document,
@@ -1469,7 +1483,8 @@ public class DocumentoService {
     }
 
     private void agregarResumenMantenimiento(XWPFDocument document, List<InformeTablero> informes,
-                                              List<FilaValorizacionDto> filasValorizacion) {
+                                              List<FilaValorizacionDto> filasValorizacion,
+                                              String informacionAdicional) {
         parrafoCuerpo(document,
                 "Se realiza el procedimiento estándar para mantenimiento preventivo de tableros: limpieza, "
                         + "inspección visual, medición de parámetros eléctricos y termografía.");
@@ -1486,6 +1501,16 @@ public class DocumentoService {
         if (filasValorizacion != null) {
             parrafoCuerpo(document, "Se detectan las siguientes observaciones durante el mantenimiento:");
             agregarTablaValorizacionResumen(document, filasValorizacion);
+            agregarResumenMontosValorizacion(document, filasValorizacion);
+            if (informacionAdicional != null && !informacionAdicional.isBlank()) {
+                XWPFParagraph tituloAdicional = document.createParagraph();
+                tituloAdicional.setSpacingBefore(100);
+                tituloAdicional.setSpacingAfter(40);
+                XWPFRun runTitulo = tituloAdicional.createRun();
+                runTitulo.setBold(true);
+                runTitulo.setText("Información adicional");
+                parrafoCuerpo(document, informacionAdicional);
+            }
         } else if (observaciones.isEmpty()) {
             parrafoCuerpo(document,
                     "No se detectan observaciones de operatividad a la fecha en los tableros revisados.");
@@ -1498,6 +1523,36 @@ public class DocumentoService {
 
         parrafoCuerpo(document,
                 "Se sugiere cambio de componentes una vez se detecte falla, para evitar problemas acumulados en el tiempo.");
+    }
+
+    private void agregarResumenMontosValorizacion(XWPFDocument document, List<FilaValorizacionDto> filas) {
+        java.math.BigDecimal subtotal = filas.stream()
+                .map(FilaValorizacionDto::valorReparacion)
+                .filter(valor -> valor != null && !valor.isBlank())
+                .map(valor -> new java.math.BigDecimal(valor.trim()))
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        java.math.BigDecimal iva = subtotal.multiply(new java.math.BigDecimal("0.19"))
+                .setScale(0, java.math.RoundingMode.HALF_UP);
+        java.math.BigDecimal total = subtotal.add(iva);
+        String[][] conceptos = {{"Subtotal neto", subtotal.toPlainString()}, {"IVA (19%)", iva.toPlainString()},
+                {"Total", total.toPlainString()}};
+        XWPFTable tabla = document.createTable(conceptos.length, 2);
+        tabla.setWidth("38%");
+        tabla.setTableAlignment(TableRowAlign.RIGHT);
+        for (int i = 0; i < conceptos.length; i++) {
+            configurarCeldaTablaCompacta(tabla.getRow(i).getCell(0), conceptos[i][0], "000000", "FFFFFF",
+                    true, false, "1900", 9);
+            configurarCeldaTablaCompacta(tabla.getRow(i).getCell(1), "$ " + formatoPesos(subtotalIvaTotal(conceptos, i)),
+                    "000000", "FFFFFF", true, true, "1300", 9);
+        }
+    }
+
+    private java.math.BigDecimal subtotalIvaTotal(String[][] conceptos, int indice) {
+        return new java.math.BigDecimal(conceptos[indice][1]);
+    }
+
+    private String formatoPesos(java.math.BigDecimal monto) {
+        return java.text.NumberFormat.getIntegerInstance(Locale.forLanguageTag("es-CL")).format(monto);
     }
 
     private void agregarTablaValorizacionResumen(XWPFDocument document, List<FilaValorizacionDto> filas) {

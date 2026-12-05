@@ -68,7 +68,8 @@ public class RevisionInformeService {
         List<FilaValorizacionDto> filas = revision == null ? filasIniciales(tareaId) : leerFilas(revision);
         return new RevisionInformeDto(tareaId,
                 revision == null ? RevisionInforme.Estado.PENDIENTE.name() : revision.getEstado().name(),
-                revision != null && revision.getEstado() == RevisionInforme.Estado.FINALIZADO, filas);
+                revision != null && revision.getEstado() == RevisionInforme.Estado.FINALIZADO, filas,
+                revision == null ? "" : texto(revision.getInformacionAdicional()));
     }
 
     @Transactional
@@ -107,9 +108,17 @@ public class RevisionInformeService {
         }
         revision.setEstado(RevisionInforme.Estado.VALORIZACION_GUARDADA);
         revision.setFilasJson(escribirFilas(filasGuardadas));
+        String informacionAdicional = request.informacionAdicional() == null ? ""
+                : request.informacionAdicional().trim();
+        if (informacionAdicional.length() > 5000) {
+            throw new ApiException("La información adicional no puede superar 5000 caracteres.",
+                    HttpStatus.BAD_REQUEST);
+        }
+        revision.setInformacionAdicional(informacionAdicional);
         revision.setActualizadoEn(Instant.now());
         revisionRepository.save(revision);
-        return new RevisionInformeDto(tareaId, revision.getEstado().name(), false, filasGuardadas);
+        return new RevisionInformeDto(tareaId, revision.getEstado().name(), false, filasGuardadas,
+                informacionAdicional);
     }
 
     @Transactional
@@ -120,19 +129,22 @@ public class RevisionInformeService {
                         HttpStatus.CONFLICT));
         if (revision.getEstado() == RevisionInforme.Estado.FINALIZADO
                 && (revision.getRutaArchivo() != null || revision.getInformeFinal() != null)) {
-            return new RevisionInformeDto(tareaId, revision.getEstado().name(), true, leerFilas(revision));
+            return new RevisionInformeDto(tareaId, revision.getEstado().name(), true, leerFilas(revision),
+                    texto(revision.getInformacionAdicional()));
         }
         if (revision.getEstado() != RevisionInforme.Estado.VALORIZACION_GUARDADA) {
             throw new ApiException("Guarda la valorización antes de generar el informe.", HttpStatus.CONFLICT);
         }
-        byte[] informe = documentoService.informeTareaWord(tareaId, leerFilas(revision)).bytes();
+        byte[] informe = documentoService.informeTareaWord(tareaId, leerFilas(revision),
+                texto(revision.getInformacionAdicional())).bytes();
         revision.setRutaArchivo(guardarArchivoDefinitivo(buscarTarea(tareaId), informe));
         revision.setInformeFinal(null);
         revision.setEstado(RevisionInforme.Estado.FINALIZADO);
         revision.setActualizadoEn(Instant.now());
         revision.setFinalizadoEn(Instant.now());
         revisionRepository.save(revision);
-        return new RevisionInformeDto(tareaId, revision.getEstado().name(), true, leerFilas(revision));
+        return new RevisionInformeDto(tareaId, revision.getEstado().name(), true, leerFilas(revision),
+                texto(revision.getInformacionAdicional()));
     }
 
     @Transactional
@@ -144,7 +156,8 @@ public class RevisionInformeService {
                 && (revision.getRutaArchivo() != null || revision.getInformeFinal() != null)) {
             word = leerInformeFinal(revision);
         } else if (revision != null && revision.getEstado() == RevisionInforme.Estado.VALORIZACION_GUARDADA) {
-            word = documentoService.informeTareaWord(tareaId, leerFilas(revision)).bytes();
+            word = documentoService.informeTareaWord(tareaId, leerFilas(revision),
+                    texto(revision.getInformacionAdicional())).bytes();
         } else {
             word = documentoService.informeTareaWord(tareaId).bytes();
         }

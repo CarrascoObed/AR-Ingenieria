@@ -6,5 +6,6 @@ import jakarta.validation.constraints.NotNull;
 import java.util.List;
 
 public record GuardarRevisionInformeRequest(
-        @NotNull List<@Valid FilaValorizacionDto> filas) {
+        @NotNull List<@Valid FilaValorizacionDto> filas,
+        String informacionAdicional) {
 }

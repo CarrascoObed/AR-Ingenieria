@@ -1419,6 +1419,45 @@ input, select, textarea {
 .tabla-valorizacion textarea:focus, .tabla-valorizacion select:focus { outline: 2px solid var(--violeta); }
 .boton-eliminar-fila { color: var(--rojo-error); }
 .valorizacion-nota { color: var(--texto-gris); font-size: 12px; margin: 12px 0 0; }
+.valorizacion-totales {
+  width: min(360px, 100%);
+  margin: 18px 0 0 auto;
+  border: 1px solid #d7dbe5;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.valorizacion-totales > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 9px 12px;
+  background: #171717;
+  color: white;
+}
+.valorizacion-totales > div + div { border-top: 1px solid #555; }
+.valorizacion-totales > div:last-child { font-size: 1.08em; font-weight: 700; }
+.valorizacion-informacion-adicional {
+  display: grid;
+  gap: 6px;
+  margin-top: 22px;
+  padding: 16px;
+  border: 1px solid var(--borde-suave);
+  border-radius: 10px;
+  background: #fff;
+}
+.valorizacion-informacion-adicional label { font-weight: 700; }
+.valorizacion-informacion-adicional p,
+.valorizacion-informacion-adicional small { margin: 0; color: var(--texto-gris); }
+.valorizacion-informacion-adicional textarea {
+  width: 100%;
+  min-height: 110px;
+  resize: vertical;
+  border: 1px solid #c7cddd;
+  border-radius: 6px;
+  padding: 10px;
+  font: inherit;
+}
+.valorizacion-informacion-adicional textarea:focus { outline: 2px solid var(--violeta); }
 .valorizacion-vacia { padding: 28px !important; color: var(--texto-gris); text-align: center; }
 .revision-acciones {
   min-height: 76px;
