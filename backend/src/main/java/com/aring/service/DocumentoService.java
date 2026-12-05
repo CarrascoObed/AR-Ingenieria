@@ -647,7 +647,8 @@ public class DocumentoService {
         saltoPagina(document);
         agregarContenidoGeneral(document, tarea);
 
-        saltoPagina(document);
+        // Deja que la sección 3.3 continúe después del contenido general. El
+        // salto forzado podía dejar una página con solo la última línea del texto.
         tituloSeccion(document, "3.3 Pautas de revisión para tableros");
         for (int indice = 0; indice < informes.size(); indice++) {
             agregarSeccionTablero(document, tarea, informes.get(indice), indice + 1);
@@ -901,24 +902,13 @@ public class DocumentoService {
                 {"Equipo técnico de la tarea", equipoTecnicoTarea(tarea)},
         });
 
-        agregarTablaMedicionesYChecklist(document, informe);
-
-        saltoPagina(document);
-
-        tituloAuxiliar(document, "Observaciones generales");
-        List<ObservacionTablero> observaciones = new ArrayList<>(informe.getObservaciones());
-        observaciones.sort(Comparator.comparingInt(ObservacionTablero::getOrden));
-        if (observaciones.isEmpty()) {
-            parrafoCuerpo(document, "Sin observaciones registradas.");
-        } else {
-            for (ObservacionTablero observacion : observaciones) {
-                parrafoListaConGuion(document, observacion.getTexto());
-            }
-        }
+        XWPFTable tablaMedicionesChecklist = agregarTablaMedicionesYChecklist(document, informe);
+        agregarObservacionesAlChecklist(tablaMedicionesChecklist, informe);
 
         List<FotoInforme> fotosTablero = fotosNoTermograficas(informe);
         fotosTablero.addAll(fotosTermografia(informe));
         if (!fotosTablero.isEmpty()) {
+            saltoPagina(document);
             tituloAuxiliar(document, "Evidencias fotográficas");
             agregarGaleria(document, fotosTablero, 6, 2.8, 4.98);
         }
@@ -929,7 +919,7 @@ public class DocumentoService {
         salto.createRun().addBreak(BreakType.PAGE);
     }
 
-    private void agregarTablaMedicionesYChecklist(XWPFDocument document, InformeTablero informe) {
+    private XWPFTable agregarTablaMedicionesYChecklist(XWPFDocument document, InformeTablero informe) {
         List<MedicionTablero> mediciones = new ArrayList<>(informe.getMediciones());
         mediciones.sort(Comparator.comparingLong(medicion -> medicion.getId() == null ? 0L : medicion.getId()));
         List<String[]> filasMediciones = new ArrayList<>();
@@ -954,8 +944,11 @@ public class DocumentoService {
 
         List<ChecklistTablero> checklist = new ArrayList<>(informe.getChecklist());
         checklist.sort(Comparator.comparingLong(item -> item.getId() == null ? 0L : item.getId()));
-        int cantidadFilas = Math.max(filasMediciones.size(), checklist.size());
-        XWPFTable tabla = document.createTable(cantidadFilas + 2, 4);
+        List<List<ChecklistTablero>> gruposChecklist = distribuirChecklist(checklist, 4);
+        int maximoFilasChecklist = gruposChecklist.stream().mapToInt(List::size).max().orElse(0);
+        int cantidadFilas = Math.max(filasMediciones.size(), maximoFilasChecklist);
+        int columnas = 2 + gruposChecklist.size() * 2;
+        XWPFTable tabla = document.createTable(cantidadFilas + 2, columnas);
         tabla.setWidth("100%");
         tabla.setTableAlignment(TableRowAlign.LEFT);
         CTTblPr tblPr = tabla.getCTTbl().getTblPr();
@@ -974,23 +967,42 @@ public class DocumentoService {
             borde.setColor("C9CFE0");
         }
 
-        String[] anchos = {"3400", "1100", "4800", "1500"};
+        // La suma de anchos conserva el ancho imprimible y reparte el checklist
+        // en cuatro bloques para evitar que una lista extensa genere una página vacía.
+        String[] anchos = {"2200", "800", "1500", "450", "1500", "450", "1500", "450", "1500", "450"};
         XWPFTableRow encabezados = tabla.getRow(0);
         encabezados.getCtRow().addNewTrPr().addNewCantSplit();
-        String[] titulos = {"Variables medidas", "", "Checklist de inspección", ""};
-        for (int columna = 0; columna < 4; columna++) {
-            configurarCeldaTablaCompacta(encabezados.getCell(columna), titulos[columna],
-                    "4B2495", "FFFFFF", true, columna == 1 || columna == 3,
-                    anchos[columna], 11);
+        configurarCeldaTablaCompacta(encabezados.getCell(0), "Variables medidas",
+                "4B2495", "FFFFFF", true, false, anchos[0], 10);
+        configurarCeldaTablaCompacta(encabezados.getCell(1), "",
+                "4B2495", "FFFFFF", true, false, anchos[1], 10);
+        for (int grupo = 0; grupo < gruposChecklist.size(); grupo++) {
+            int columna = 2 + grupo * 2;
+            configurarCeldaTablaCompacta(encabezados.getCell(columna),
+                    "Checklist de inspección (" + (grupo + 1) + "/" + gruposChecklist.size() + ")",
+                    "4B2495", "FFFFFF", true, true, anchos[columna], 9);
+            configurarCeldaTablaCompacta(encabezados.getCell(columna + 1), "",
+                    "4B2495", "FFFFFF", true, false, anchos[columna + 1], 9);
+        }
+        for (int columna = columnas - 2; columna >= 0; columna -= 2) {
+            combinarCeldas(encabezados, columna, 2);
+            int anchoCombinado = Integer.parseInt(anchos[columna]) + Integer.parseInt(anchos[columna + 1]);
+            encabezados.getCell(columna).setWidth(Integer.toString(anchoCombinado));
         }
 
         XWPFTableRow subencabezados = tabla.getRow(1);
         subencabezados.getCtRow().addNewTrPr().addNewCantSplit();
-        String[] titulosColumnas = {"Variable", "Valor", "Punto revisado", "Resultado"};
-        for (int columna = 0; columna < 4; columna++) {
-            configurarCeldaTablaCompacta(subencabezados.getCell(columna), titulosColumnas[columna],
-                    "EDF1F9", "1B6DC1", true, columna == 1 || columna == 3,
-                    anchos[columna], 9);
+        configurarCeldaTablaCompacta(subencabezados.getCell(0), "Variable",
+                "EDF1F9", "1B6DC1", true, false, anchos[0], 8);
+        configurarCeldaTablaCompacta(subencabezados.getCell(1), "Valor",
+                "EDF1F9", "1B6DC1", true, true, anchos[1], 8);
+        for (int grupo = 0; grupo < gruposChecklist.size(); grupo++) {
+            int columna = 2 + grupo * 2;
+            configurarCeldaTablaCompacta(subencabezados.getCell(columna), "Punto revisado",
+                    "EDF1F9", "1B6DC1", true, false,
+                    anchos[columna], 8);
+            configurarCeldaTablaCompacta(subencabezados.getCell(columna + 1), "Resultado",
+                    "EDF1F9", "1B6DC1", true, true, anchos[columna + 1], 7);
         }
 
         for (int filaIndice = 0; filaIndice < cantidadFilas; filaIndice++) {
@@ -1010,31 +1022,92 @@ public class DocumentoService {
                         false, false, anchos[1], 9);
             }
 
-            if (filaIndice < checklist.size()) {
-                ChecklistTablero item = checklist.get(filaIndice);
-                String estado = estadoChecklist(item.getStatus());
-                String fondoEstado = switch (estado) {
-                    case "OK" -> "E5F4EA";
-                    case "C/R" -> "FFF1D6";
-                    case "N/A" -> "EEF0F4";
-                    default -> fondo;
-                };
-                String colorEstado = switch (estado) {
-                    case "OK" -> "187443";
-                    case "C/R" -> "9A5B00";
-                    case "N/A" -> "626B7A";
-                    default -> "333333";
-                };
-                configurarCeldaTablaCompacta(fila.getCell(2), texto(item.getLabel()), fondo,
-                        "333333", false, false, anchos[2], 9);
-                configurarCeldaTablaCompacta(fila.getCell(3), estado, fondoEstado,
-                        colorEstado, true, true, anchos[3], 9);
-            } else {
-                configurarCeldaTablaCompacta(fila.getCell(2), "", "FFFFFF", "333333",
-                        false, false, anchos[2], 9);
-                configurarCeldaTablaCompacta(fila.getCell(3), "", "FFFFFF", "333333",
-                        false, false, anchos[3], 9);
+            for (int grupo = 0; grupo < gruposChecklist.size(); grupo++) {
+                int columna = 2 + grupo * 2;
+                List<ChecklistTablero> itemsGrupo = gruposChecklist.get(grupo);
+                if (filaIndice < itemsGrupo.size()) {
+                    ChecklistTablero item = itemsGrupo.get(filaIndice);
+                    String estado = estadoChecklist(item.getStatus());
+                    String fondoEstado = switch (estado) {
+                        case "OK" -> "E5F4EA";
+                        case "C/R" -> "FFF1D6";
+                        case "N/A" -> "EEF0F4";
+                        default -> fondo;
+                    };
+                    String colorEstado = switch (estado) {
+                        case "OK" -> "187443";
+                        case "C/R" -> "9A5B00";
+                        case "N/A" -> "626B7A";
+                        default -> "333333";
+                    };
+                    configurarCeldaTablaCompacta(fila.getCell(columna), texto(item.getLabel()), fondo,
+                            "333333", false, false, anchos[columna], 8);
+                    configurarCeldaTablaCompacta(fila.getCell(columna + 1), estado, fondoEstado,
+                            colorEstado, true, true, anchos[columna + 1], 8);
+                } else {
+                    configurarCeldaTablaCompacta(fila.getCell(columna), "", "FFFFFF", "333333",
+                            false, false, anchos[columna], 8);
+                    configurarCeldaTablaCompacta(fila.getCell(columna + 1), "", "FFFFFF", "333333",
+                            false, false, anchos[columna + 1], 8);
+                }
             }
+        }
+        return tabla;
+    }
+
+    private List<List<ChecklistTablero>> distribuirChecklist(List<ChecklistTablero> checklist, int cantidadGrupos) {
+        List<List<ChecklistTablero>> grupos = new ArrayList<>();
+        int elementosPorGrupo = checklist.size() / cantidadGrupos;
+        int gruposConElementoExtra = checklist.size() % cantidadGrupos;
+        int inicio = 0;
+        for (int grupo = 0; grupo < cantidadGrupos; grupo++) {
+            int cantidad = elementosPorGrupo + (grupo < gruposConElementoExtra ? 1 : 0);
+            grupos.add(new ArrayList<>(checklist.subList(inicio, inicio + cantidad)));
+            inicio += cantidad;
+        }
+        return grupos;
+    }
+
+    private void agregarObservacionesAlChecklist(XWPFTable tabla, InformeTablero informe) {
+        List<ObservacionTablero> observaciones = new ArrayList<>(informe.getObservaciones());
+        observaciones.sort(Comparator.comparingInt(ObservacionTablero::getOrden));
+        XWPFTableRow encabezado = tabla.createRow();
+        combinarCeldas(encabezado, 0, 10);
+        configurarCeldaTablaCompacta(encabezado.getCell(0), "Observaciones",
+                "4B2495", "FFFFFF", true, false, "10800", 10);
+
+        XWPFTableRow filaContenido = tabla.createRow();
+        combinarCeldas(filaContenido, 0, 10);
+        configurarCeldaTablaCompacta(filaContenido.getCell(0), "",
+                "F7F6FC", "333333", false, false, "10800", 9);
+        XWPFParagraph parrafo = filaContenido.getCell(0).getParagraphs().get(0);
+        if (observaciones.isEmpty()) {
+            XWPFRun run = parrafo.createRun();
+            run.setText("Sin observaciones registradas.");
+            run.setFontFamily("Arial");
+            run.setFontSize(9);
+            run.setColor("333333");
+        } else {
+            for (int indice = 0; indice < observaciones.size(); indice++) {
+                if (indice > 0) {
+                    parrafo.createRun().addBreak();
+                }
+                XWPFRun run = parrafo.createRun();
+                run.setText("- " + texto(observaciones.get(indice).getTexto()));
+                run.setFontFamily("Arial");
+                run.setFontSize(9);
+                run.setColor("333333");
+            }
+        }
+    }
+
+    private void combinarCeldas(XWPFTableRow fila, int indiceInicial, int cantidad) {
+        CTTcPr propiedades = fila.getCell(indiceInicial).getCTTc().isSetTcPr()
+                ? fila.getCell(indiceInicial).getCTTc().getTcPr()
+                : fila.getCell(indiceInicial).getCTTc().addNewTcPr();
+        propiedades.addNewGridSpan().setVal(BigInteger.valueOf(cantidad));
+        for (int indice = 1; indice < cantidad; indice++) {
+            fila.removeCell(indiceInicial + 1);
         }
     }
 

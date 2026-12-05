@@ -216,7 +216,7 @@ fun TableroSeleccion(
         TarjetaTipoTablero(
             titulo = "Tablero Trifásico",
             subtitulo = "Alimentación trifásica",
-            detalles = "12 variables · 21 puntos de checklist",
+            detalles = "12 variables · 28 puntos de checklist",
             icono = Icons.Rounded.ElectricalServices,
             fondo = Color(0xFFEAF4FF),
             borde = Color(0xFFB8D8F5),
@@ -229,7 +229,7 @@ fun TableroSeleccion(
         TarjetaTipoTablero(
             titulo = "Tablero Monofásico",
             subtitulo = "Alimentación monofásica",
-            detalles = "4 variables · 9 puntos de checklist",
+            detalles = "4 variables · 17 puntos de checklist",
             icono = Icons.Rounded.Bolt,
             fondo = Color(0xFFFFF6E5),
             borde = Color(0xFFFFD890),

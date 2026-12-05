@@ -2,6 +2,22 @@ package com.aring.movil.data.panel
 
 /** Fallas sugeridas para cada punto del checklist monofásico, en el orden indicado. */
 object MonofasicoChecklistSuggestions {
+    private val estadoChapas = listOf(
+        "Chapa dañada o rota",
+        "Chapa trabada",
+        "Chapa sin llave",
+        "Chapa ausente",
+        "Puerta desalineada",
+        "Puerta no cierra correctamente",
+        "Presencia de óxido o corrosión en la chapa",
+        "Pintura deteriorada",
+        "Burletes o sellos deteriorados",
+        "Perforaciones sin sellar",
+        "Pernos de fijación faltantes",
+        "Presencia de humedad o filtraciones",
+        "Otros"
+    )
+
     private val porItem: Map<String, List<String>> = listOf(
         listOf(
             "Presencia de corrosión",
@@ -258,5 +274,6 @@ object MonofasicoChecklistSuggestions {
         )
     ).mapIndexed { index, sugerencias -> "mono_c${index + 1}" to sugerencias }.toMap()
 
-    fun paraItem(itemId: String): List<String> = porItem[itemId].orEmpty()
+    fun paraItem(itemId: String): List<String> =
+        if (itemId == "mono_c17") estadoChapas else porItem[itemId].orEmpty()
 }
