@@ -238,6 +238,7 @@ public class DocumentoService {
             for (Tarea tarea : tareas) {
                 List<InformeTablero> informes = informeTableroRepository.findAllByTareaIdOrderByIdAsc(tarea.getId())
                         .stream()
+                        .sorted(OrdenTablerosPorPiso.ascendente())
                         .filter(informe -> !observacionesConTexto(informe).isEmpty())
                         .toList();
                 if (informes.isEmpty()) {
@@ -612,7 +613,10 @@ public class DocumentoService {
 
             boolean hayInformes = false;
             for (Tarea tarea : tareas) {
-                List<InformeTablero> informes = informeTableroRepository.findAllByTareaIdOrderByIdAsc(tarea.getId());
+                List<InformeTablero> informes = informeTableroRepository.findAllByTareaIdOrderByIdAsc(tarea.getId())
+                        .stream()
+                        .sorted(OrdenTablerosPorPiso.ascendente())
+                        .toList();
                 if (informes.isEmpty()) {
                     continue;
                 }

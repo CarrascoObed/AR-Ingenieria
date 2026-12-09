@@ -258,7 +258,8 @@ public class RevisionInformeService {
 
     private List<FilaValorizacionDto> filasIniciales(Long tareaId) {
         List<FilaValorizacionDto> filas = new ArrayList<>();
-        for (InformeTablero informe : informeRepository.findAllByTareaIdOrderByIdAsc(tareaId)) {
+        for (InformeTablero informe : informeRepository.findAllByTareaIdOrderByIdAsc(tareaId).stream()
+                .sorted(OrdenTablerosPorPiso.ascendente()).toList()) {
             String tipo = informe.getTipoTablero() == null || "MONOFASICO".equals(informe.getTipoTablero().name())
                     ? "Monofásico" : informe.getTipoTablero().getEtiqueta();
             String tamanio = "Monofásico".equals(tipo) || informe.getTamanio() == null
