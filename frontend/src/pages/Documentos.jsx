@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Check, Download, FileCheck2, FileSpreadsheet, FileText, History, Pencil, Search, Trash2, X } from 'lucide-react';
 import { api, mensajeError, mensajeErrorBlob } from '../api/client';
 
@@ -58,6 +59,9 @@ function IndicadorDescarga({ progreso }) {
 }
 
 export default function Documentos() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const baseDocumentos = location.pathname.startsWith('/admin/') ? '/admin/documentos' : '/documentos';
   const [filtroHistorial, setFiltroHistorial] = useState({
     fechaDesde: '',
     fechaHasta: '',
@@ -80,10 +84,98 @@ export default function Documentos() {
   const [revision, setRevision] = useState(null);
   const [filasEditadas, setFilasEditadas] = useState([]);
   const [informacionAdicional, setInformacionAdicional] = useState('');
+  const [correccionesEditadas, setCorreccionesEditadas] = useState([]);
   const [vistaPreviaUrl, setVistaPreviaUrl] = useState('');
   const [cargandoRevision, setCargandoRevision] = useState(false);
   const [guardandoRevision, setGuardandoRevision] = useState(false);
   const [generandoInforme, setGenerandoInforme] = useState(false);
+
+  const rutaInforme = (tareaId, paso) => `${baseDocumentos}/tareas/${tareaId}/${paso}`;
+  const claveBorradorLocal = (tareaId) => `aring-valorizacion-${tareaId}`;
+
+  useEffect(() => {
+    const coincidencia = location.pathname.match(/\/documentos\/tareas\/(\d+)\/(valorizacion|correcciones|informe)$/);
+    if (!coincidencia) {
+      setPantallaRevision('');
+      return;
+    }
+
+    const tareaId = Number(coincidencia[1]);
+    const paso = coincidencia[2];
+    const tareaEnRuta = location.state?.tarea;
+    let tareaGuardada = tareaEnRuta;
+    if (!tareaGuardada) {
+      try { tareaGuardada = JSON.parse(sessionStorage.getItem(`aring-documento-tarea-${tareaId}`) || 'null'); }
+      catch { tareaGuardada = null; }
+    }
+    const tarea = tareaGuardada || { id: tareaId, codigo: '' };
+    setTareaSeleccionada(tarea);
+
+    if (revision?.tareaId === tareaId) {
+      if (revision.informeFinalizado && paso !== 'informe') {
+        navigate(rutaInforme(tareaId, 'informe'), { replace: true, state: { tarea } });
+        setPantallaRevision('definitivo');
+        return;
+      }
+      setPantallaRevision(paso === 'valorizacion' ? 'editor' : paso === 'correcciones' ? 'correcciones'
+        : (revision.informeFinalizado ? 'definitivo' : 'previa'));
+      if (paso === 'informe' && !vistaPreviaUrl) cargarVistaPrevia(tareaId).catch((err) => setError(mensajeError(err)));
+      return;
+    }
+
+    let cancelada = false;
+    setPantallaRevision(paso === 'valorizacion' ? 'editor' : paso === 'correcciones' ? 'correcciones' : 'cargando');
+    setCargandoRevision(true);
+    setError('');
+    (async () => {
+      try {
+        const { data } = await api.get(`/documentos/tareas/${tareaId}/revision`);
+        if (cancelada) return;
+        setRevision(data);
+        if (data.informeFinalizado && paso !== 'informe') {
+          sessionStorage.removeItem(claveBorradorLocal(tareaId));
+          navigate(rutaInforme(tareaId, 'informe'), { replace: true, state: { tarea } });
+          setPantallaRevision('definitivo');
+          return;
+        }
+        const borradorLocal = sessionStorage.getItem(claveBorradorLocal(tareaId));
+        let filas = data.filas || [];
+        let nota = data.informacionAdicional || '';
+        let correcciones = data.correcciones || [];
+        if (borradorLocal && !data.informeFinalizado) {
+          try {
+            const borrador = JSON.parse(borradorLocal);
+            filas = Array.isArray(borrador.filas) ? borrador.filas : filas;
+            nota = typeof borrador.informacionAdicional === 'string' ? borrador.informacionAdicional : nota;
+            correcciones = Array.isArray(borrador.correcciones) ? borrador.correcciones : correcciones;
+          } catch {
+            sessionStorage.removeItem(claveBorradorLocal(tareaId));
+          }
+        }
+        setFilasEditadas(filas);
+        setInformacionAdicional(nota);
+        setCorreccionesEditadas(correcciones);
+        if (paso === 'informe') await cargarVistaPrevia(tareaId);
+        if (!cancelada) setPantallaRevision(paso === 'valorizacion' ? 'editor' : paso === 'correcciones' ? 'correcciones'
+          : (data.informeFinalizado ? 'definitivo' : 'previa'));
+      } catch (err) {
+        if (!cancelada) {
+          setPantallaRevision('');
+          setError(mensajeError(err));
+          navigate(baseDocumentos, { replace: true });
+        }
+      } finally {
+        if (!cancelada) setCargandoRevision(false);
+      }
+    })();
+    return () => { cancelada = true; setCargandoRevision(false); };
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const tareaId = tareaSeleccionada?.id;
+    if (pantallaRevision !== 'editor' || !tareaId || revision?.tareaId !== tareaId || revision?.informeFinalizado) return;
+    sessionStorage.setItem(claveBorradorLocal(tareaId), JSON.stringify({ filas: filasEditadas, informacionAdicional, correcciones: correccionesEditadas }));
+  }, [pantallaRevision, tareaSeleccionada?.id, revision, filasEditadas, informacionAdicional, correccionesEditadas]);
 
   useEffect(() => () => {
     if (vistaPreviaUrl) URL.revokeObjectURL(vistaPreviaUrl);
@@ -246,45 +338,35 @@ export default function Documentos() {
     });
   };
 
-  const abrirRevision = async (tarea = tareaSeleccionada) => {
+  const abrirRevision = (tarea = tareaSeleccionada) => {
     if (!tarea) return;
     setTareaSeleccionada(tarea);
-    setError('');
-    setCargandoRevision(true);
-    setPantallaRevision('cargando');
-    try {
-      const { data } = await api.get(`/documentos/tareas/${tarea.id}/revision`);
-      setRevision(data);
-      setFilasEditadas(data.filas || []);
-      setInformacionAdicional(data.informacionAdicional || '');
-      await cargarVistaPrevia(tarea.id);
-      setPantallaRevision(data.informeFinalizado ? 'definitivo' : 'previa');
-    } catch (err) {
-      setPantallaRevision('');
-      setError(mensajeError(err));
-    } finally {
-      setCargandoRevision(false);
-    }
+    sessionStorage.setItem(`aring-documento-tarea-${tarea.id}`, JSON.stringify(tarea));
+    navigate(rutaInforme(tarea.id, 'informe'), { state: { tarea } });
   };
 
   const cerrarRevision = () => {
-    setPantallaRevision('');
-    setVistaPreviaUrl((anterior) => {
-      if (anterior) URL.revokeObjectURL(anterior);
-      return '';
-    });
+    navigate(baseDocumentos);
   };
 
   const abrirEditor = () => {
-    setFilasEditadas(revision?.filas || []);
-    setInformacionAdicional(revision?.informacionAdicional || '');
-    setPantallaRevision('editor');
+    if (!tareaSeleccionada) return;
+    sessionStorage.setItem(`aring-documento-tarea-${tareaSeleccionada.id}`, JSON.stringify(tareaSeleccionada));
+    navigate(rutaInforme(tareaSeleccionada.id, 'valorizacion'), { state: { tarea: tareaSeleccionada } });
+  };
+
+  const abrirEditorCorrecciones = () => {
+    if (!tareaSeleccionada) return;
+    sessionStorage.setItem(`aring-documento-tarea-${tareaSeleccionada.id}`, JSON.stringify(tareaSeleccionada));
+    navigate(rutaInforme(tareaSeleccionada.id, 'correcciones'), { state: { tarea: tareaSeleccionada } });
   };
 
   const cancelarEditor = () => {
+    if (!window.confirm('¿Descartar los cambios no guardados de esta valorización?')) return;
     setFilasEditadas(revision?.filas || []);
     setInformacionAdicional(revision?.informacionAdicional || '');
-    setPantallaRevision('previa');
+    if (tareaSeleccionada) sessionStorage.removeItem(claveBorradorLocal(tareaSeleccionada.id));
+    navigate(rutaInforme(tareaSeleccionada.id, 'informe'), { state: { tarea: tareaSeleccionada } });
   };
 
   const guardarValorizacion = async () => {
@@ -295,12 +377,54 @@ export default function Documentos() {
       const { data } = await api.put(`/documentos/tareas/${tareaSeleccionada.id}/revision`, {
         filas: filasEditadas,
         informacionAdicional,
+        correcciones: correccionesEditadas,
       });
       setRevision(data);
       setFilasEditadas(data.filas || []);
       setInformacionAdicional(data.informacionAdicional || '');
+      setCorreccionesEditadas(data.correcciones || []);
+      sessionStorage.removeItem(claveBorradorLocal(tareaSeleccionada.id));
       await cargarVistaPrevia(tareaSeleccionada.id);
-      setPantallaRevision('previa');
+      navigate(rutaInforme(tareaSeleccionada.id, 'informe'), { state: { tarea: tareaSeleccionada } });
+    } catch (err) {
+      setError(mensajeError(err));
+    } finally {
+      setGuardandoRevision(false);
+    }
+  };
+
+  const cambiarCorreccion = (indice, campo, valor) => {
+    setCorreccionesEditadas((actuales) => actuales.map((correccion, i) => i === indice
+      ? { ...correccion, [campo]: valor } : correccion));
+  };
+
+  const agregarCorreccion = () => {
+    if (correccionesEditadas.length >= 50) return;
+    setCorreccionesEditadas((actuales) => [...actuales, { textoBuscar: '', textoCorregido: '' }]);
+  };
+
+  const guardarCorrecciones = async () => {
+    if (correccionesEditadas.some((correccion) => !correccion.textoBuscar?.trim()
+      || !correccion.textoCorregido?.trim() || correccion.textoBuscar.trim() === correccion.textoCorregido.trim())) {
+      setError('Completa cada corrección con el texto actual y su versión corregida.');
+      return;
+    }
+    if (!window.confirm('¿Guardar las correcciones y actualizar la vista previa del informe?')) return;
+    setGuardandoRevision(true);
+    setError('');
+    try {
+      const { data } = await api.put(`/documentos/tareas/${tareaSeleccionada.id}/revision`, {
+        filas: filasEditadas,
+        informacionAdicional,
+        correcciones: correccionesEditadas,
+      });
+      setRevision(data);
+      setFilasEditadas(data.filas || []);
+      setInformacionAdicional(data.informacionAdicional || '');
+      setCorreccionesEditadas(data.correcciones || []);
+      sessionStorage.removeItem(claveBorradorLocal(tareaSeleccionada.id));
+      await cargarVistaPrevia(tareaSeleccionada.id);
+      navigate(rutaInforme(tareaSeleccionada.id, 'informe'), { state: { tarea: tareaSeleccionada } });
     } catch (err) {
       setError(mensajeError(err));
     } finally {
@@ -315,6 +439,7 @@ export default function Documentos() {
     try {
       const { data } = await api.post(`/documentos/tareas/${tareaSeleccionada.id}/revision/finalizar`);
       setRevision(data);
+      sessionStorage.removeItem(claveBorradorLocal(tareaSeleccionada.id));
       await cargarVistaPrevia(tareaSeleccionada.id);
       setPantallaRevision('definitivo');
     } catch (err) {
@@ -544,14 +669,18 @@ export default function Documentos() {
       </section>
 
       {!!pantallaRevision && (
-        <div className="revision-pantalla" role="dialog" aria-modal="true" aria-label="Revisión del informe">
+        <div className="revision-pantalla" role="main" aria-label="Revisión del informe">
           <header className="revision-barra">
-            <button className="btn btn-secundario" onClick={pantallaRevision === 'editor' ? cancelarEditor : cerrarRevision}
+            <button className="btn btn-secundario" onClick={pantallaRevision === 'editor' || pantallaRevision === 'correcciones'
+              ? () => navigate(rutaInforme(tareaSeleccionada.id, 'informe'), { state: { tarea: tareaSeleccionada } })
+              : cerrarRevision}
               disabled={pantallaRevision === 'cargando'}>
-              <ArrowLeft size={18} /> Volver
+              <ArrowLeft size={18} /> {pantallaRevision === 'editor' || pantallaRevision === 'correcciones'
+                ? 'Volver al informe' : 'Volver a documentos'}
             </button>
             <div>
-              <strong>{pantallaRevision === 'editor' ? 'Valorización de servicios' : 'Vista previa del informe Word'}</strong>
+              <strong>{pantallaRevision === 'editor' ? 'Valorización de servicios'
+                : pantallaRevision === 'correcciones' ? 'Corregir texto del informe' : 'Vista previa del informe Word'}</strong>
               <span>{tareaSeleccionada?.nombreRecinto} · {tareaSeleccionada?.codigo}</span>
             </div>
             <span className={`revision-estado${pantallaRevision === 'definitivo' ? ' definitivo' : ''}`}>
@@ -562,9 +691,53 @@ export default function Documentos() {
 
           {pantallaRevision === 'cargando' ? (
             <div className="revision-cargando"><div className="spinner" />Preparando el informe y su vista previa…</div>
+          ) : pantallaRevision === 'correcciones' ? (
+            <>
+              <main className="revision-editor">
+                <section className="correcciones-informe">
+                  <h2>Correcciones de texto</h2>
+                  <p>Agrega el texto tal como aparece en el informe y escribe su versión corregida. Se reemplazará exactamente ese texto en el documento y en sus tablas; los demás datos permanecen iguales.</p>
+                  {correccionesEditadas.map((correccion, indice) => (
+                    <div className="correccion-informe-fila" key={`correccion-${indice}`}>
+                      <label>
+                        <span>Texto actual</span>
+                        <textarea maxLength={500} rows={2} value={correccion.textoBuscar}
+                          placeholder="Copia aquí el texto que aparece con errores"
+                          onChange={(e) => cambiarCorreccion(indice, 'textoBuscar', e.target.value)} />
+                      </label>
+                      <label>
+                        <span>Texto corregido</span>
+                        <textarea maxLength={500} rows={2} value={correccion.textoCorregido}
+                          placeholder="Escribe el texto con la ortografía corregida"
+                          onChange={(e) => cambiarCorreccion(indice, 'textoCorregido', e.target.value)} />
+                      </label>
+                      <button className="icono-btn boton-eliminar-fila" type="button" title="Quitar corrección"
+                        aria-label={`Quitar corrección ${indice + 1}`}
+                        onClick={() => setCorreccionesEditadas((actuales) => actuales.filter((_, i) => i !== indice))}>
+                        <Trash2 size={18} />
+                      </button>
+                    </div>
+                  ))}
+                  <button className="btn btn-secundario" type="button" onClick={agregarCorreccion}
+                    disabled={correccionesEditadas.length >= 50}>
+                    + Agregar corrección
+                  </button>
+                </section>
+              </main>
+              <footer className="revision-acciones">
+                <button className="btn btn-secundario" onClick={() => navigate(rutaInforme(tareaSeleccionada.id, 'informe'), { state: { tarea: tareaSeleccionada } })}
+                  disabled={guardandoRevision}><X size={18} /> Volver sin guardar</button>
+                <button className="btn btn-primario" onClick={guardarCorrecciones} disabled={guardandoRevision}>
+                  <Check size={18} /> {guardandoRevision ? 'Guardando…' : 'Guardar y revisar informe'}
+                </button>
+              </footer>
+            </>
           ) : pantallaRevision === 'editor' ? (
             <>
               <main className="revision-editor">
+                <p className="valorizacion-borrador-aviso">
+                  Puedes cambiar entre esta página y el informe sin perder lo escrito. Pulsa Guardar para actualizar la vista previa del informe.
+                </p>
                 <div className="valorizacion-hoja">
                   <h2>Rendicion de servicios</h2>
                   <div className="valorizacion-scroll">
@@ -639,6 +812,7 @@ export default function Documentos() {
                 ) : revision?.estado === 'VALORIZACION_GUARDADA' ? (
                   <>
                     <button className="btn btn-secundario" onClick={cerrarRevision}><X size={18} /> Cancelar</button>
+                    <button className="btn btn-secundario" onClick={abrirEditorCorrecciones}><Pencil size={18} /> Corregir texto</button>
                     <button className="btn btn-secundario" onClick={abrirEditor}><Pencil size={18} /> Editar valorización</button>
                     <button className="btn btn-primario" onClick={generarInformeDefinitivo} disabled={generandoInforme}>
                       <FileCheck2 size={18} /> {generandoInforme ? 'Generando…' : 'Generar informe'}
@@ -647,6 +821,7 @@ export default function Documentos() {
                 ) : (
                   <>
                     <button className="btn btn-secundario" onClick={cerrarRevision}><X size={18} /> Cancelar</button>
+                    <button className="btn btn-secundario" onClick={abrirEditorCorrecciones}><Pencil size={18} /> Corregir texto</button>
                     <button className="btn btn-primario" onClick={abrirEditor}><Pencil size={18} /> Revisar valorización</button>
                   </>
                 )}

@@ -7,5 +7,6 @@ public record RevisionInformeDto(
         String estado,
         boolean informeFinalizado,
         List<FilaValorizacionDto> filas,
-        String informacionAdicional) {
+        String informacionAdicional,
+        List<CorreccionTextoInformeDto> correcciones) {
 }

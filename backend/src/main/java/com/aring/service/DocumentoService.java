@@ -9,6 +9,7 @@ import com.aring.model.InformeTablero;
 import com.aring.model.MedicionTablero;
 import com.aring.model.ObservacionTablero;
 import com.aring.dto.FilaValorizacionDto;
+import com.aring.dto.CorreccionTextoInformeDto;
 import com.aring.model.Tarea;
 import com.aring.model.Tecnico;
 import com.aring.model.TipoTablero;
@@ -489,6 +490,13 @@ public class DocumentoService {
     @Transactional(readOnly = true)
     public InformeTarea informeTareaWord(Long tareaId, List<FilaValorizacionDto> filasValorizacion,
                                          String informacionAdicional) {
+        return informeTareaWord(tareaId, filasValorizacion, informacionAdicional, List.of());
+    }
+
+    @Transactional(readOnly = true)
+    public InformeTarea informeTareaWord(Long tareaId, List<FilaValorizacionDto> filasValorizacion,
+                                         String informacionAdicional,
+                                         List<CorreccionTextoInformeDto> correcciones) {
         Tarea tarea = tareaRepository.findById(tareaId)
                 .orElseThrow(() -> new ApiException("La tarea no existe.",
                         org.springframework.http.HttpStatus.NOT_FOUND));
@@ -497,16 +505,79 @@ public class DocumentoService {
                             + " no tiene tableros inspeccionados para generar el informe.",
                     org.springframework.http.HttpStatus.NOT_FOUND);
         }
-        return new InformeTarea(
-                generarInformeWord(List.of(tarea), Map.of(tarea.getId(), filasValorizacion == null
+        byte[] documento = generarInformeWord(List.of(tarea), Map.of(tarea.getId(), filasValorizacion == null
                         ? List.of() : List.copyOf(filasValorizacion)), filasValorizacion != null,
-                        Map.of(tarea.getId(), informacionAdicional == null ? "" : informacionAdicional)),
+                        Map.of(tarea.getId(), informacionAdicional == null ? "" : informacionAdicional));
+        documento = aplicarCorreccionesTexto(documento, correcciones);
+        return new InformeTarea(
+                documento,
                 new DatosArchivoTarea(
                         tarea.getCodigo(),
                         tarea.getNombreRecinto(),
                         tarea.getFechaCreacion(),
                         tarea.getFechaInicio(),
                         tarea.getFechaFin()));
+    }
+
+    /** Reemplaza el texto señalado, conservando la estructura y el formato del documento. */
+    private byte[] aplicarCorreccionesTexto(byte[] original, List<CorreccionTextoInformeDto> correcciones) {
+        if (correcciones == null || correcciones.isEmpty()) return original;
+        try (XWPFDocument document = new XWPFDocument(new ByteArrayInputStream(original));
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            for (XWPFParagraph paragraph : document.getParagraphs()) {
+                aplicarCorreccionesParrafo(paragraph, correcciones);
+            }
+            for (XWPFTable table : document.getTables()) aplicarCorreccionesTabla(table, correcciones);
+            document.write(out);
+            return out.toByteArray();
+        } catch (Exception e) {
+            throw new ApiException("No se pudieron aplicar las correcciones de texto al informe.",
+                    org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    private void aplicarCorreccionesTabla(XWPFTable table, List<CorreccionTextoInformeDto> correcciones) {
+        for (XWPFTableRow row : table.getRows()) {
+            for (XWPFTableCell cell : row.getTableCells()) {
+                for (XWPFParagraph paragraph : cell.getParagraphs()) {
+                    aplicarCorreccionesParrafo(paragraph, correcciones);
+                }
+                for (XWPFTable tablaAnidada : cell.getTables()) aplicarCorreccionesTabla(tablaAnidada, correcciones);
+            }
+        }
+    }
+
+    private void aplicarCorreccionesParrafo(XWPFParagraph paragraph,
+                                             List<CorreccionTextoInformeDto> correcciones) {
+        String texto = paragraph.getText();
+        if (texto == null || texto.isBlank()) return;
+        List<XWPFRun> runs = paragraph.getRuns();
+        if (runs.size() == 1) {
+            XWPFRun run = runs.get(0);
+            String original = run.getText(0);
+            String corregido = reemplazarTexto(original, correcciones);
+            if (original != null && !corregido.equals(original)) run.setText(corregido, 0);
+        } else {
+            // En párrafos con formato mixto, reemplaza dentro de cada fragmento para conservar estilos.
+            for (XWPFRun run : runs) {
+                String original = run.getText(0);
+                if (original == null) continue;
+                String corregido = reemplazarTexto(original, correcciones);
+                if (!corregido.equals(original)) run.setText(corregido, 0);
+            }
+        }
+    }
+
+    private String reemplazarTexto(String texto, List<CorreccionTextoInformeDto> correcciones) {
+        if (texto == null) return "";
+        String corregido = texto;
+        for (CorreccionTextoInformeDto correccion : correcciones) {
+            if (correccion != null && correccion.textoBuscar() != null && !correccion.textoBuscar().isBlank()
+                    && correccion.textoCorregido() != null) {
+                corregido = corregido.replace(correccion.textoBuscar(), correccion.textoCorregido());
+            }
+        }
+        return corregido;
     }
 
     @Transactional(readOnly = true)

@@ -7,5 +7,6 @@ import java.util.List;
 
 public record GuardarRevisionInformeRequest(
         @NotNull List<@Valid FilaValorizacionDto> filas,
-        String informacionAdicional) {
+        String informacionAdicional,
+        List<@Valid CorreccionTextoInformeDto> correcciones) {
 }
