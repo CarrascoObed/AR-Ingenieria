@@ -35,6 +35,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.io.ByteArrayOutputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 @Service
 public class RevisionInformeService {
@@ -179,6 +182,41 @@ public class RevisionInformeService {
             throw new ApiException("El informe aún no se ha generado.", HttpStatus.NOT_FOUND);
         }
         return leerInformeFinal(revision);
+    }
+
+    @Transactional
+    public byte[] documentosFinalesZip(Long tareaId) {
+        RevisionInforme revision = revisionRepository.findByTareaId(tareaId)
+                .orElseThrow(() -> new ApiException("El informe aún no se ha generado.", HttpStatus.NOT_FOUND));
+        if (revision.getEstado() != RevisionInforme.Estado.FINALIZADO
+                || (revision.getRutaArchivo() == null && revision.getInformeFinal() == null)) {
+            throw new ApiException("El informe aún no se ha generado.", HttpStatus.NOT_FOUND);
+        }
+
+        byte[] word = leerInformeFinal(revision);
+        byte[] excel = documentoService.valorizacionExcel(leerFilas(revision),
+                texto(revision.getInformacionAdicional()));
+        Tarea tarea = revision.getTarea();
+        Instant fecha = tarea.getFechaFin() != null ? tarea.getFechaFin()
+                : tarea.getFechaInicio() != null ? tarea.getFechaInicio() : tarea.getFechaCreacion();
+        String fechaNombre = (fecha == null ? Instant.now() : fecha).atZone(ZONA_CHILE)
+                .toLocalDate().format(DateTimeFormatter.ISO_LOCAL_DATE);
+        String base = limpiarNombreArchivo(texto(tarea.getCodigo())) + "-"
+                + limpiarNombreArchivo(texto(tarea.getNombreRecinto())) + "-" + fechaNombre;
+
+        try (ByteArrayOutputStream bytes = new ByteArrayOutputStream(); ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry(base + ".docx"));
+            zip.write(word);
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry(base + "-Valorizacion.xlsx"));
+            zip.write(excel);
+            zip.closeEntry();
+            zip.finish();
+            return bytes.toByteArray();
+        } catch (Exception e) {
+            throw new ApiException("No se pudieron empaquetar el Word y el Excel de valorización.",
+                    HttpStatus.INTERNAL_SERVER_ERROR);
+        }
     }
 
     private String guardarArchivoDefinitivo(Tarea tarea, byte[] contenido) {

@@ -305,6 +305,134 @@ public class DocumentoService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public byte[] valorizacionExcel(List<FilaValorizacionDto> filas, String informacionAdicional) {
+        try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Sheet sheet = workbook.createSheet("Valorización");
+            sheet.setDisplayGridlines(false);
+            int[] anchos = {10, 22, 38, 18, 16, 54, 23, 20};
+            for (int i = 0; i < anchos.length; i++) sheet.setColumnWidth(i, anchos[i] * 256);
+
+            CellStyle titulo = estiloTituloHistorial(workbook);
+            CellStyle encabezado = estiloCabeceraHistorial(workbook);
+            Row filaTitulo = sheet.createRow(0);
+            filaTitulo.setHeightInPoints(28);
+            for (int col = 0; col < 8; col++) filaTitulo.createCell(col).setCellStyle(titulo);
+            filaTitulo.getCell(0).setCellValue("Rendición de servicios");
+            sheet.addMergedRegion(new CellRangeAddress(0, 0, 0, 7));
+
+            String[] titulos = {"Piso", "Ubicación", "Descripción", "Tipo de tablero", "Tamaño tablero",
+                    "Observaciones", "Nivel de criticidad", "Valor reparación"};
+            Row filaEncabezado = sheet.createRow(1);
+            filaEncabezado.setHeightInPoints(26);
+            for (int col = 0; col < titulos.length; col++) {
+                Cell cell = filaEncabezado.createCell(col);
+                cell.setCellValue(titulos[col]);
+                cell.setCellStyle(encabezado);
+            }
+
+            BigDecimal subtotal = BigDecimal.ZERO;
+            for (int indice = 0; indice < filas.size(); indice++) {
+                FilaValorizacionDto fila = filas.get(indice);
+                Row row = sheet.createRow(indice + 2);
+                String criticidad = fila.criticidad() == null ? "" : fila.criticidad();
+                Color fondo = switch (criticidad) {
+                    case "GRAVE" -> new Color(252, 228, 228);
+                    case "MEDIA" -> new Color(255, 240, 219);
+                    case "LEVE" -> new Color(230, 244, 234);
+                    default -> indice % 2 == 0 ? Color.WHITE : new Color(247, 246, 252);
+                };
+                String[] valores = {fila.piso(), fila.ubicacion(), fila.descripcion(), fila.tipoTablero(),
+                        fila.tamanioTablero(), fila.observacion(), etiquetaCriticidad(fila.criticidad())};
+                for (int col = 0; col < valores.length; col++) {
+                    Cell cell = row.createCell(col);
+                    cell.setCellValue(valores[col] == null ? "" : valores[col]);
+                    cell.setCellStyle(estiloValorizacion(workbook, fondo,
+                            col == 0 || col == 6 ? HorizontalAlignment.CENTER : HorizontalAlignment.LEFT));
+                }
+                Cell valor = row.createCell(7);
+                if (fila.valorReparacion() != null && !fila.valorReparacion().isBlank()) {
+                    BigDecimal monto = new BigDecimal(fila.valorReparacion());
+                    valor.setCellValue(monto.doubleValue());
+                    subtotal = subtotal.add(monto);
+                } else {
+                    valor.setCellValue("");
+                }
+                CellStyle moneda = estiloValorizacion(workbook, fondo, HorizontalAlignment.RIGHT);
+                moneda.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("$#,##0.##"));
+                valor.setCellStyle(moneda);
+            }
+
+            int filaTotales = filas.size() + 3;
+            BigDecimal subtotalVisible = subtotal.setScale(0, java.math.RoundingMode.HALF_UP);
+            BigDecimal iva = subtotal.multiply(new BigDecimal("0.19")).setScale(0, java.math.RoundingMode.HALF_UP);
+            String[][] totales = {{"Subtotal neto", subtotalVisible.toPlainString()},
+                    {"IVA (19%)", iva.toPlainString()}, {"Total", subtotalVisible.add(iva).toPlainString()}};
+            CellStyle totalConcepto = estiloBloqueTotales(workbook, false);
+            CellStyle totalMonto = estiloBloqueTotales(workbook, true);
+            for (int i = 0; i < totales.length; i++) {
+                Row row = sheet.createRow(filaTotales + i);
+                Cell concepto = row.createCell(6);
+                concepto.setCellValue(totales[i][0]);
+                concepto.setCellStyle(totalConcepto);
+                Cell monto = row.createCell(7);
+                monto.setCellValue(new BigDecimal(totales[i][1]).doubleValue());
+                monto.setCellStyle(totalMonto);
+            }
+
+            if (informacionAdicional != null && !informacionAdicional.isBlank()) {
+                int filaNota = filaTotales + totales.length + 1;
+                Row encabezadoNota = sheet.createRow(filaNota++);
+                Cell tituloNota = encabezadoNota.createCell(0);
+                tituloNota.setCellValue("Información adicional");
+                tituloNota.setCellStyle(encabezado);
+                for (int col = 1; col < 8; col++) encabezadoNota.createCell(col).setCellStyle(encabezado);
+                sheet.addMergedRegion(new CellRangeAddress(filaNota - 1, filaNota - 1, 0, 7));
+                Row contenidoNota = sheet.createRow(filaNota);
+                Cell nota = contenidoNota.createCell(0);
+                nota.setCellValue(informacionAdicional);
+                CellStyle estiloNota = estiloValorizacion(workbook, Color.WHITE, HorizontalAlignment.LEFT);
+                nota.setCellStyle(estiloNota);
+                for (int col = 1; col < 8; col++) contenidoNota.createCell(col).setCellStyle(estiloNota);
+                sheet.addMergedRegion(new CellRangeAddress(filaNota, filaNota, 0, 7));
+                contenidoNota.setHeightInPoints(Math.min(120, Math.max(30, informacionAdicional.length() / 90 * 15)));
+                estiloNota.setWrapText(true);
+            }
+            sheet.createFreezePane(0, 2);
+            workbook.write(out);
+            return out.toByteArray();
+        } catch (Exception e) {
+            throw new ApiException("No se pudo generar el Excel de valorización: " + e.getMessage(),
+                    org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    private CellStyle estiloValorizacion(Workbook workbook, Color fondo, HorizontalAlignment alineacion) {
+        CellStyle style = workbook.createCellStyle();
+        style.setFillForegroundColor(new XSSFColor(fondo, null));
+        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        style.setAlignment(alineacion);
+        style.setVerticalAlignment(VerticalAlignment.CENTER);
+        style.setWrapText(true);
+        aplicarBordes(style);
+        return style;
+    }
+
+    private CellStyle estiloBloqueTotales(Workbook workbook, boolean numerico) {
+        CellStyle style = workbook.createCellStyle();
+        style.setFillForegroundColor(IndexedColors.BLACK.getIndex());
+        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        style.setAlignment(numerico ? HorizontalAlignment.RIGHT : HorizontalAlignment.LEFT);
+        style.setVerticalAlignment(VerticalAlignment.CENTER);
+        aplicarBordes(style);
+        if (numerico) style.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("$#,##0"));
+        Font font = workbook.createFont();
+        font.setBold(true);
+        font.setColor(IndexedColors.WHITE.getIndex());
+        style.setFont(font);
+        return style;
+    }
+
     private List<ObservacionTablero> observacionesConTexto(InformeTablero informe) {
         return informe.getObservaciones().stream()
                 .filter(observacion -> observacion.getTexto() != null && !observacion.getTexto().isBlank())

@@ -451,8 +451,8 @@ export default function Documentos() {
 
   const descargarInformeFinal = async () => {
     if (!tareaSeleccionada) return;
-    await descargar(`/documentos/tareas/${tareaSeleccionada.id}/informe-final.docx`,
-      nombreAlternativo(tareaSeleccionada, '.docx'));
+    await descargar(`/documentos/tareas/${tareaSeleccionada.id}/documentos-finales.zip`,
+      nombreAlternativo(tareaSeleccionada, '.zip'));
   };
 
   const cambiarFila = (id, campo, valor) => {
@@ -662,7 +662,7 @@ export default function Documentos() {
           </button>
           {revision?.informeFinalizado && tareaSeleccionada?.id === revision?.tareaId && (
             <button className="btn btn-secundario" onClick={descargarInformeFinal}>
-              <Download size={18} /> Descargar informe definitivo
+              <Download size={18} /> Descargar informe + Excel
             </button>
           )}
         </div>
@@ -808,7 +808,7 @@ export default function Documentos() {
               </main>
               <footer className="revision-acciones">
                 {pantallaRevision === 'definitivo' ? (
-                  <button className="btn btn-primario" onClick={descargarInformeFinal}><Download size={18} /> Descargar Word definitivo</button>
+                  <button className="btn btn-primario" onClick={descargarInformeFinal}><Download size={18} /> Descargar Word + Excel</button>
                 ) : revision?.estado === 'VALORIZACION_GUARDADA' ? (
                   <>
                     <button className="btn btn-secundario" onClick={cerrarRevision}><X size={18} /> Cancelar</button>
