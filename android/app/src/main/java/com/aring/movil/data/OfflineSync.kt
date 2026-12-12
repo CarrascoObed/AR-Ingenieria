@@ -158,6 +158,29 @@ object OfflineSync {
 
     fun informes(tareaId: Int): List<File> = root.listFiles { f -> f.name.startsWith("report-") && runCatching { JSONObject(f.readText()).optInt("tareaId") == tareaId }.getOrDefault(false) }
         ?.sortedBy { it.name } ?: emptyList()
+
+    /** Cancela el envío local de un tablero que todavía no fue confirmado por el servidor. */
+    @Synchronized fun eliminarInformePendiente(tareaId: Int, operationId: String): Boolean {
+        val reportName = "report-$operationId.json"
+        val rejectedName = "rejected-$operationId.json"
+        var eliminado = false
+        listOf(reportName, rejectedName).forEach { name ->
+            val file = File(root, name)
+            if (!file.exists()) return@forEach
+            val coincide = runCatching {
+                val item = JSONObject(file.readText())
+                item.optInt("tareaId") == tareaId &&
+                    item.optJSONObject("payload")?.optString("clientOperationId") == operationId
+            }.getOrDefault(false)
+            if (coincide) {
+                file.delete()
+                File(root, name.removeSuffix(".json") + ".error.json").delete()
+                eliminado = true
+            }
+        }
+        return eliminado
+    }
+
     fun finalizaciones(): List<File> = root.listFiles { f -> f.name.startsWith("finish-") }?.sortedBy { it.name } ?: emptyList()
     fun tareasConCierrePendiente(tecnicoId: Int): List<Int> = finalizaciones().mapNotNull { file ->
         runCatching {
@@ -421,8 +444,9 @@ class OfflineSyncWorker(context: Context, params: WorkerParameters) : Worker(con
                             setProgressAsync(androidx.work.workDataOf("tareaId" to taskId, "fase" to "ENVIO", "actual" to enviados, "total" to total))
                         }
                     }
-                    // Los informes de tableros solo salen del teléfono cuando existe un cierre solicitado.
-                    if (!finishRequest.exists()) return@runCatching
+                    // Los tableros terminados se sincronizan al guardarlos; los registros
+                    // antiguos o explícitamente diferidos se envían al cerrar la tarea.
+                    if (!finishRequest.exists() && item.optBoolean("deferUntilFinalization", true)) return@runCatching
                     if (File(directory, "start-$taskId.json").exists()) return@runCatching
                     val tecnicoId = item.getInt("tecnicoId")
                     technicianIds.add(tecnicoId)
@@ -434,6 +458,17 @@ class OfflineSyncWorker(context: Context, params: WorkerParameters) : Worker(con
                         } else {
                             ApiService.enviarInforme(token, taskId.toLong(), payload)
                         }
+                    }
+                    val payload = item.getJSONObject("payload")
+                    val operationId = payload.optString("clientOperationId")
+                    val tipo = payload.optString("tipoTablero")
+                    val tipoLocal = when {
+                        tipo.contains("trif", ignoreCase = true) -> com.aring.movil.data.panel.TYPE_TRIFASICO
+                        tipo.contains("mono", ignoreCase = true) -> com.aring.movil.data.panel.TYPE_MONOFASICO
+                        else -> null
+                    }
+                    if (operationId.isNotBlank() && tipoLocal != null) {
+                        com.aring.movil.data.panel.TableroDraftStore.marcarSincronizado(taskId, item.getInt("tecnicoId"), tipoLocal, operationId)
                     }
                     // Solo se elimina del outbox cuando el servidor confirmó la recepción.
                     file.delete()

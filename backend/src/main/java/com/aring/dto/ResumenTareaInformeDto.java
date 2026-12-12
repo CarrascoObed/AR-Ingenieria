@@ -10,5 +10,6 @@ public record ResumenTareaInformeDto(
         String nombreRecinto,
         String nombreTecnico,
         Instant fechaInicio,
-        Instant fechaFin) {
+        Instant fechaFin,
+        boolean tieneTableros) {
 }

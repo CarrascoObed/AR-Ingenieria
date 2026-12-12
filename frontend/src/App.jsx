@@ -107,7 +107,7 @@ function AppRoutes() {
           }
         />
         <Route
-          path="/documentos"
+          path="/documentos/*"
           element={
             <RequireAdmin>
               <PantallaHabilitada nombre="DOCUMENTOS" etiqueta="Documentos">
@@ -145,7 +145,7 @@ function AppRoutes() {
           }
         />
         <Route
-          path="/admin/documentos"
+          path="/admin/documentos/*"
           element={
             <PantallaHabilitada nombre="DOCUMENTOS" etiqueta="Documentos">
               <Documentos />

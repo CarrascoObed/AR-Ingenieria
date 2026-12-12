@@ -189,6 +189,15 @@ public class DocumentoController {
         return descargar(word, nombre, WORD_MEDIA_TYPE);
     }
 
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @GetMapping("/tareas/{tareaId}/documentos-finales.zip")
+    public ResponseEntity<byte[]> descargarDocumentosFinales(@PathVariable Long tareaId) {
+        byte[] zip = revisionInformeService.documentosFinalesZip(tareaId);
+        String nombre = nombreArchivo(documentoService.datosArchivoTarea(tareaId), ".zip",
+                "documentos-finales-" + tareaId + ".zip");
+        return descargar(zip, nombre, "application/zip");
+    }
+
     private String nombreArchivoDefinitivo(DocumentoService.DatosArchivoTarea tarea, Long tareaId) {
         if (tarea == null) return tareaId + "-Tarea-sin-fecha.docx";
         Instant fecha = tarea.fechaFin() != null ? tarea.fechaFin()

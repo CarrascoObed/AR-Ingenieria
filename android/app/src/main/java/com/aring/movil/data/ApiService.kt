@@ -108,6 +108,34 @@ object ApiService {
         }
     }
 
+    suspend fun tablerosCompartidos(tareaId: Int): List<TableroCompartido> {
+        val reportes = parsearArreglo(ejecutar("GET", "/api/tareas/$tareaId/tableros"))
+        return (0 until reportes.length()).mapNotNull { index ->
+            reportes.optJSONObject(index)?.let { objeto ->
+                TableroCompartido(
+                    id = objeto.optLong("id"),
+                    tareaId = objeto.optLong("tareaId"),
+                    clientOperationId = objeto.optString("clientOperationId").takeIf { it.isNotBlank() && it != "null" },
+                    tipoTablero = objeto.optString("tipoTablero"),
+                    tamanioTablero = objeto.optString("tamanioTablero").takeIf { it.isNotBlank() && it != "null" },
+                    descripcion = objeto.optString("descripcion"),
+                    ubicacion = objeto.optString("ubicacion"),
+                    nivel = objeto.optString("nivel"),
+                    tecnicoId = objeto.optInt("tecnicoId").takeIf { !objeto.isNull("tecnicoId") && it > 0 },
+                    tecnicoNombre = objeto.optString("tecnicoNombre").ifBlank { "Técnico" },
+                    fechaCreacion = objeto.optString("fechaCreacion").takeIf { it.isNotBlank() && it != "null" }
+                )
+            }
+        }
+    }
+
+    suspend fun detalleTablero(tareaId: Int, tableroId: Long): JSONObject =
+        parsearObjeto(ejecutar("GET", "/api/tareas/$tareaId/tableros/$tableroId"))
+
+    suspend fun eliminarTablero(tareaId: Int, tableroId: Long) {
+        ejecutar("DELETE", "/api/tareas/$tareaId/tableros/$tableroId")
+    }
+
     suspend fun enviarInforme(
         token: String,
         tareaId: Long,

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +50,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.aring.movil.ui.theme.VerdeAccion
+import com.aring.movil.ui.theme.RojoError
 import com.aring.movil.camera.PhotoStorage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -202,7 +205,7 @@ fun AnotadorFotoDialog(
                                         Icons.Rounded.Undo,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
-                                        tint = Color.White
+                                        tint = RojoError
                                     )
                                     Spacer(Modifier.width(4.dp))
                                     Text("Deshacer", color = Color.White)
@@ -218,7 +221,7 @@ fun AnotadorFotoDialog(
                                         tint = Color.White
                                     )
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Borrar todo", color = Color.White)
+                                    Text("Borrar todo", color = RojoError)
                                 }
                             }
                             Row(
@@ -284,7 +287,8 @@ fun AnotadorFotoDialog(
                                                 onDismiss()
                                             }
                                         }
-                                    }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = VerdeAccion)
                                 ) {
                                     if (guardando) {
                                         CircularProgressIndicator(

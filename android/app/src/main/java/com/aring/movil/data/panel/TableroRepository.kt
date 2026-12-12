@@ -10,7 +10,8 @@ object TableroRepository {
     fun buildTrifasico(tareaId: Int, tecnicoId: Int, st: TrifasicoState): JSONObject {
         val root = base(tareaId, tecnicoId, TYPE_TRIFASICO, st.registration.descripcion, st.registration.ubicacion, st.registration.nivel)
         root.put("clientOperationId", st.inspectionId)
-        root.put("fechaRealizacion", Instant.now().toString())
+        val creadoEn = TableroDraftStore.fechaCreacion(tareaId, TYPE_TRIFASICO, st.inspectionId, tecnicoId)
+        root.put("fechaRealizacion", if (creadoEn > 0L) Instant.ofEpochMilli(creadoEn).toString() else Instant.now().toString())
         root.put("tamanioTablero", st.registration.tamanioTablero)
         root.put("mediciones", medicionesTrifasicas(st))
         root.put("checklist", checklistTrifasico(st.checklist))
@@ -27,7 +28,8 @@ object TableroRepository {
     fun buildMonofasico(tareaId: Int, tecnicoId: Int, st: MonofasicoState): JSONObject {
         val root = base(tareaId, tecnicoId, TYPE_MONOFASICO, st.registration.descripcion, st.registration.ubicacion, st.registration.nivel)
         root.put("clientOperationId", st.inspectionId)
-        root.put("fechaRealizacion", Instant.now().toString())
+        val creadoEn = TableroDraftStore.fechaCreacion(tareaId, TYPE_MONOFASICO, st.inspectionId, tecnicoId)
+        root.put("fechaRealizacion", if (creadoEn > 0L) Instant.ofEpochMilli(creadoEn).toString() else Instant.now().toString())
         root.put("mediciones", medicionesMonofasicas(st.measurements))
         root.put("checklist", checklistMonofasico(st.checklist))
         root.put("imagenes", imagenes(

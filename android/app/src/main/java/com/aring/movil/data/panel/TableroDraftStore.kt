@@ -47,6 +47,20 @@ object TableroDraftStore {
 
     private fun sessionKey(tareaId: Int, tecnicoId: Int) = "task_session_${tecnicoId}_${tareaId}"
     private fun sessionStartKey(tareaId: Int, tecnicoId: Int) = "task_session_start_${tecnicoId}_${tareaId}"
+    private fun phaseKey(tareaId: Int, tipo: String, inspectionId: String, tecnicoId: Int) =
+        "phase_${tecnicoId}_${tareaId}_${tipo}_$inspectionId"
+
+    fun guardarEtapa(tareaId: Int, tipo: String, inspectionId: String, etapa: Int) {
+        val tecnicoId = runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0
+        prefs.edit().putInt(phaseKey(tareaId, tipo, inspectionId, tecnicoId), etapa.coerceIn(1, 6)).apply()
+    }
+
+    fun cargarEtapa(tareaId: Int, tipo: String, inspectionId: String): Int {
+        val tecnicoId = runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0
+        val raw = prefs.getString(key(tareaId, tipo, inspectionId, tecnicoId), null)
+        if (raw != null && runCatching { JSONObject(raw).optBoolean("finished") }.getOrDefault(false)) return 1
+        return prefs.getInt(phaseKey(tareaId, tipo, inspectionId, tecnicoId), 1).coerceIn(1, 6)
+    }
 
     fun activarSesion(tareaId: Int, tecnicoId: Int, codigoTarea: String, fechaInicio: String?) {
         val codigo = codigoTarea.trim().uppercase(Locale.ROOT)
@@ -80,8 +94,6 @@ object TableroDraftStore {
         val duplicado: Boolean = false
     )
 
-    private fun esTableroGuardado(json: JSONObject): Boolean = json.optBoolean("finished")
-
     fun listar(
         tareaId: Int,
         tecnicoIdOverride: Int? = null,
@@ -111,7 +123,7 @@ object TableroDraftStore {
                     prefs.edit().putString(k, json.toString()).apply()
                 }
                 val tipo = p[0]
-                if (!esTableroGuardado(json)) return@mapNotNull null
+                if (!json.optBoolean("started") && !json.optBoolean("finished")) return@mapNotNull null
                 Borrador(
                     id = p.getOrElse(1) { "legacy" },
                     tipo = tipo,
@@ -126,14 +138,13 @@ object TableroDraftStore {
                 )
             }.getOrNull()
         }
-        // La descripción es obligatoria para guardar un tablero. Los registros
-        // antiguos sin nombre son borradores/copias incompletas y no deben aparecer
-        // como tableros realizados ni contaminar el orden o el conteo.
+        // Los tableros iniciados aparecen aunque aún no tengan descripción.
+        // Los registros antiguos no iniciados permanecen ocultos por compatibilidad.
         val orden = compareBy<Borrador>(
             { it.fechaCreacion.takeIf { fecha -> fecha > 0 } ?: it.fechaFinalizacion.takeIf { fecha -> fecha > 0 } ?: Long.MAX_VALUE },
             { it.id }
         )
-        val registrosInvalidos = guardados.filter { it.descripcion.isBlank() }
+        val registrosInvalidos = guardados.filter { it.descripcion.isBlank() && it.terminado }
         if (registrosInvalidos.isNotEmpty()) {
             val editor = prefs.edit()
             registrosInvalidos.forEach { registro ->
@@ -141,7 +152,7 @@ object TableroDraftStore {
             }
             editor.apply()
         }
-        val ordenados = guardados.filter { it.descripcion.isNotBlank() }.sortedWith(orden)
+        val ordenados = guardados.sortedWith(orden)
         val idsDuplicados = ordenados.groupBy(::firmaRegistro).values.flatMap { grupo ->
             grupo.drop(1).map { it.id }
         }.toSet()
@@ -168,7 +179,7 @@ object TableroDraftStore {
             runCatching {
                 JSONObject(raw).let { json ->
                     if (sesionActual == null || json.optString("taskSession") != sesionActual) return@let false
-                    if (!esTableroGuardado(json)) return@let false
+                    if (!json.optBoolean("started") && !json.optBoolean("finished")) return@let false
                     val id = key.removePrefix(prefix).split('_', limit = 2).getOrElse(1) { "legacy" }
                     if (id == inspectionId) return@let false
                     firmaRegistro(
@@ -216,6 +227,17 @@ object TableroDraftStore {
         prefs.edit().putString(storageKey, json.put("duplicateConfirmed", true).toString()).apply()
     }
 
+    fun marcarSincronizado(tareaId: Int, tecnicoId: Int, tipo: String, inspectionId: String) {
+        val storageKey = key(tareaId, tipo, inspectionId, tecnicoId)
+        val json = prefs.getString(storageKey, null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return
+        prefs.edit().putString(storageKey, json.put("serverSynced", true).toString()).apply()
+    }
+
+    fun estaSincronizadoServidor(tareaId: Int, tecnicoId: Int, tipo: String, inspectionId: String): Boolean {
+        val raw = prefs.getString(key(tareaId, tipo, inspectionId, tecnicoId), null) ?: return false
+        return runCatching { JSONObject(raw).optBoolean("serverSynced") }.getOrDefault(false)
+    }
+
     private fun normalizarDescripcion(descripcion: String): String =
         Normalizer.normalize(descripcion.trim(), Normalizer.Form.NFD)
             .replace("\\p{M}+".toRegex(), "")
@@ -225,11 +247,25 @@ object TableroDraftStore {
     fun nombresIguales(primero: String, segundo: String): Boolean =
         primero.isNotBlank() && segundo.isNotBlank() && normalizarDescripcion(primero) == normalizarDescripcion(segundo)
 
-    fun limpiar(tareaId: Int, tipo: String, inspectionId: String) { prefs.edit().remove(key(tareaId, tipo, inspectionId)).apply() }
+    fun limpiar(tareaId: Int, tipo: String, inspectionId: String) {
+        val tecnicoId = runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0
+        prefs.edit()
+            .remove(key(tareaId, tipo, inspectionId, tecnicoId))
+            .remove(phaseKey(tareaId, tipo, inspectionId, tecnicoId))
+            .apply()
+    }
+
+    fun fechaCreacion(tareaId: Int, tipo: String, inspectionId: String, tecnicoIdOverride: Int? = null): Long {
+        val tecnicoId = tecnicoIdOverride ?: runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0
+        val raw = prefs.getString(key(tareaId, tipo, inspectionId, tecnicoId), null) ?: return 0L
+        return runCatching { JSONObject(raw).optLong("createdAt") }.getOrDefault(0L)
+    }
+
     fun limpiarTarea(tareaId: Int, tecnicoId: Int = runCatching { com.aring.movil.data.Prefs.leerTecnico()?.id }.getOrNull() ?: 0) {
         val prefix = "draft_${tecnicoId}_${tareaId}_"
+        val phasePrefix = "phase_${tecnicoId}_${tareaId}_"
         prefs.edit().also { editor ->
-            prefs.all.keys.filter { it.startsWith(prefix) }.forEach(editor::remove)
+            prefs.all.keys.filter { it.startsWith(prefix) || it.startsWith(phasePrefix) }.forEach(editor::remove)
             editor.remove(sessionKey(tareaId, tecnicoId)).remove(sessionStartKey(tareaId, tecnicoId))
         }.apply()
     }
@@ -240,7 +276,9 @@ object TableroDraftStore {
             .filter { (storageKey, raw) -> storageKey.startsWith(prefix) && raw is String }
             .mapNotNull { (_, raw) ->
                 runCatching {
-                    JSONObject(raw as String).takeIf(::esTableroGuardado)?.optLong("createdAt")
+                    JSONObject(raw as String)
+                        .takeIf { it.optBoolean("started") || it.optBoolean("finished") }
+                        ?.optLong("createdAt")
                 }.getOrNull()
             }
             .maxOrNull() ?: 0L
@@ -255,9 +293,11 @@ object TableroDraftStore {
         val fechaFinalizacion = anterior?.optLong("finishedAt")?.takeIf { yaTerminado && it > 0 }
             ?: if (st.finished && !yaTerminado) System.currentTimeMillis() else null
         val json = jsonTrifasico(st)
+            .put("started", true)
             .put("finished", st.finished || yaTerminado)
             .put("createdAt", anterior?.optLong("createdAt")?.takeIf { it > 0 } ?: siguienteOrdenCreacion(tareaId, tecnicoId))
             .put("duplicateConfirmed", anterior?.optBoolean("duplicateConfirmed") == true)
+            .put("serverSynced", anterior?.optBoolean("serverSynced") == true)
         prefs.getString(sessionKey(tareaId, tecnicoId), null)?.let { json.put("taskSession", it) }
         if (fechaFinalizacion != null) json.put("finishedAt", fechaFinalizacion)
         prefs.edit().putString(storageKey, json.toString()).apply()
@@ -282,9 +322,11 @@ object TableroDraftStore {
         val fechaFinalizacion = anterior?.optLong("finishedAt")?.takeIf { yaTerminado && it > 0 }
             ?: if (st.finished && !yaTerminado) System.currentTimeMillis() else null
         val json = jsonMonofasico(st)
+            .put("started", true)
             .put("finished", st.finished || yaTerminado)
             .put("createdAt", anterior?.optLong("createdAt")?.takeIf { it > 0 } ?: siguienteOrdenCreacion(tareaId, tecnicoId))
             .put("duplicateConfirmed", anterior?.optBoolean("duplicateConfirmed") == true)
+            .put("serverSynced", anterior?.optBoolean("serverSynced") == true)
         prefs.getString(sessionKey(tareaId, tecnicoId), null)?.let { json.put("taskSession", it) }
         if (fechaFinalizacion != null) json.put("finishedAt", fechaFinalizacion)
         prefs.edit().putString(storageKey, json.toString()).apply()

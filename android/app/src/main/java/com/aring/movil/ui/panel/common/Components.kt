@@ -98,12 +98,15 @@ import com.aring.movil.camera.PhotoResult
 import com.aring.movil.data.panel.ChecklistStatus
 import com.aring.movil.data.panel.label
 import com.aring.movil.ui.theme.Amarillo
+import com.aring.movil.ui.theme.AzulAccion
 import com.aring.movil.ui.theme.BordeSuave
 import com.aring.movil.ui.theme.FondoGris
 import com.aring.movil.ui.theme.RojoError
+import com.aring.movil.ui.theme.NaranjaAccion
 import com.aring.movil.ui.theme.TextoGris
 import com.aring.movil.ui.theme.TextoOscuro
 import com.aring.movil.ui.theme.VerdeOk
+import com.aring.movil.ui.theme.VerdeAccion
 import com.aring.movil.ui.theme.Violeta
 import com.aring.movil.ui.theme.VioletaClaro
 import com.aring.movil.ui.theme.VioletaOscuro
@@ -150,6 +153,7 @@ fun PrimaryButton(
     enabled: Boolean = true,
     loading: Boolean = false,
     icon: ImageVector? = null,
+    containerColor: Color = Violeta,
     onClick: () -> Unit
 ) {
     Button(
@@ -160,7 +164,7 @@ fun PrimaryButton(
         enabled = enabled && !loading,
         shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = Violeta,
+            containerColor = containerColor,
             contentColor = Color.White
         ),
         elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
@@ -444,11 +448,13 @@ fun ObservacionesSection(
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = VerdeAccion),
+        border = BorderStroke(1.dp, VerdeAccion)
     ) {
-        Icon(Icons.Rounded.Add, contentDescription = null, tint = Violeta)
+        Icon(Icons.Rounded.Add, contentDescription = null, tint = VerdeAccion)
         Spacer(Modifier.width(8.dp))
-        Text("Agregar observación", color = Violeta, fontWeight = FontWeight.SemiBold)
+        Text("Agregar observación", color = VerdeAccion, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -638,11 +644,13 @@ private fun ComentariosChecklist(
     OutlinedButton(
         onClick = { onChange(textoDesdeComentarios(comentarios + "")) },
         modifier = Modifier.fillMaxWidth().height(44.dp),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = VerdeAccion),
+        border = BorderStroke(1.dp, VerdeAccion)
     ) {
-        Icon(Icons.Rounded.Add, contentDescription = null, tint = Violeta)
+        Icon(Icons.Rounded.Add, contentDescription = null, tint = VerdeAccion)
         Spacer(Modifier.width(6.dp))
-        Text("Agregar otro comentario", color = Violeta, fontWeight = FontWeight.SemiBold)
+        Text("Agregar otro comentario", color = VerdeAccion, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -733,11 +741,13 @@ private fun PhotoSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp),
-            shape = RoundedCornerShape(12.dp)
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = AzulAccion),
+            border = BorderStroke(1.dp, AzulAccion)
         ) {
-            Icon(Icons.Rounded.PhotoCamera, contentDescription = null, tint = Violeta)
+            Icon(Icons.Rounded.PhotoCamera, contentDescription = null, tint = AzulAccion)
             Spacer(Modifier.width(8.dp))
-            Text("Tomar foto", color = Violeta, fontWeight = FontWeight.SemiBold)
+            Text("Tomar foto", color = AzulAccion, fontWeight = FontWeight.SemiBold)
         }
     } else {
         Row(
@@ -760,13 +770,13 @@ private fun PhotoSection(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onViewPhoto, modifier = Modifier.size(44.dp)) {
-                        Icon(Icons.Rounded.Visibility, contentDescription = "Ver foto", modifier = Modifier.size(22.dp), tint = Violeta)
+                        Icon(Icons.Rounded.Visibility, contentDescription = "Ver foto", modifier = Modifier.size(22.dp), tint = AzulAccion)
                     }
                     IconButton(onClick = onRetakePhoto, modifier = Modifier.size(44.dp)) {
-                        Icon(Icons.Rounded.Replay, contentDescription = "Tomar foto nuevamente", modifier = Modifier.size(22.dp), tint = Violeta)
+                        Icon(Icons.Rounded.Replay, contentDescription = "Tomar foto nuevamente", modifier = Modifier.size(22.dp), tint = AzulAccion)
                     }
                     IconButton(onClick = { anotando = true }, modifier = Modifier.size(44.dp)) {
-                        Icon(Icons.Rounded.Edit, contentDescription = "Dibujar sobre la foto", tint = Violeta, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Rounded.Edit, contentDescription = "Dibujar sobre la foto", tint = AzulAccion, modifier = Modifier.size(22.dp))
                     }
                     IconButton(onClick = onPhotoDeleted, modifier = Modifier.size(44.dp)) {
                         Icon(Icons.Rounded.Delete, contentDescription = "Eliminar foto", tint = RojoError, modifier = Modifier.size(22.dp))
@@ -978,6 +988,11 @@ fun ChecklistCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChecklistStatus.entries.forEach { option ->
                     val selected = status == option
+                    val colorEstado = when (option) {
+                        ChecklistStatus.OK -> VerdeAccion
+                        ChecklistStatus.CR -> NaranjaAccion
+                        ChecklistStatus.NA -> TextoGris
+                    }
                     FilterChip(
                         selected = selected,
                         onClick = { onStatusSelected(option) },
@@ -989,7 +1004,7 @@ fun ChecklistCard(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Violeta,
+                            selectedContainerColor = colorEstado,
                             selectedLabelColor = Color.White,
                             containerColor = Color(0xFFF1F0F7),
                             labelColor = TextoOscuro
@@ -998,7 +1013,7 @@ fun ChecklistCard(
                             enabled = true,
                             selected = selected,
                             borderColor = Color.Transparent,
-                            selectedBorderColor = Violeta
+                            selectedBorderColor = colorEstado
                         )
                     )
                 }
@@ -1042,11 +1057,13 @@ fun ChecklistCard(
                     OutlinedButton(
                         onClick = onTakePhoto,
                         modifier = Modifier.fillMaxWidth().height(48.dp),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AzulAccion),
+                        border = BorderStroke(1.dp, AzulAccion)
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, tint = Violeta)
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = AzulAccion)
                         Spacer(Modifier.width(8.dp))
-                        Text("Agregar otra evidencia", color = Violeta, fontWeight = FontWeight.SemiBold)
+                        Text("Agregar otra evidencia", color = AzulAccion, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 Spacer(Modifier.height(12.dp))

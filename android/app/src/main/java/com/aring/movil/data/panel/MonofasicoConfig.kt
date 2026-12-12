@@ -18,6 +18,7 @@ object MonofasicoConfig {
     val checklist: List<ChecklistDef> = listOf(
         ChecklistDef("mono_c1", "Chasis del tablero"),
         ChecklistDef("mono_c2", "Estado de pomeles"),
+        ChecklistDef("mono_c17", "Estado de chapas"),
         ChecklistDef("mono_c3", "Aterrizado de tapas y contratapas"),
         ChecklistDef("mono_c4", "Automático"),
         ChecklistDef("mono_c5", "Diferencial"),

@@ -9,15 +9,18 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.Camera
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.ZoomState
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +32,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,6 +41,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,12 +64,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Observer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.aring.movil.ui.panel.common.PrimaryButton
 import com.aring.movil.ui.theme.RojoError
-import com.aring.movil.ui.theme.Violeta
+import com.aring.movil.ui.theme.AzulAccion
 
 private fun hasCameraPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -84,6 +90,9 @@ fun CameraScreen(onDone: () -> Unit) {
     var captureError by remember { mutableStateOf<String?>(null) }
     var flashOn by remember { mutableStateOf(false) }
     var capturing by remember { mutableStateOf(false) }
+    var zoomRatio by remember { mutableStateOf(1f) }
+    var minimumZoom by remember { mutableStateOf(1f) }
+    var maximumZoom by remember { mutableStateOf(1f) }
     val coroutineScope = rememberCoroutineScope()
 
     val galleryLauncher = rememberLauncherForActivityResult(
@@ -122,9 +131,21 @@ fun CameraScreen(onDone: () -> Unit) {
 
     val previewView = remember { PreviewView(context) }
     val imageCaptureRef = remember { arrayOfNulls<ImageCapture>(1) }
+    val cameraRef = remember { arrayOfNulls<Camera>(1) }
     val cameraProviderFuture = remember { ProcessCameraProvider.getInstance(context) }
 
+    fun cambiarZoom(valor: Float) {
+        val camera = cameraRef[0] ?: return
+        val zoom = camera.cameraInfo.zoomState.value
+        val minimo = zoom?.minZoomRatio ?: minimumZoom
+        val maximo = zoom?.maxZoomRatio ?: maximumZoom
+        val limitado = valor.coerceIn(minimo, maximo)
+        zoomRatio = limitado
+        camera.cameraControl.setZoomRatio(limitado)
+    }
+
     DisposableEffect(lifecycleOwner, granted) {
+        var zoomObserver: Observer<ZoomState>? = null
         if (granted) {
             val listener = Runnable {
                 runCatching {
@@ -137,12 +158,19 @@ fun CameraScreen(onDone: () -> Unit) {
                         .build()
                     imageCaptureRef[0] = imageCapture
                     provider.unbindAll()
-                    provider.bindToLifecycle(
+                    val camera = provider.bindToLifecycle(
                         lifecycleOwner,
                         CameraSelector.DEFAULT_BACK_CAMERA,
                         preview,
                         imageCapture
                     )
+                    cameraRef[0] = camera
+                    zoomObserver = Observer { state ->
+                        minimumZoom = state.minZoomRatio
+                        maximumZoom = state.maxZoomRatio
+                        zoomRatio = state.zoomRatio
+                    }
+                    camera.cameraInfo.zoomState.observe(lifecycleOwner, zoomObserver!!)
                 }.onFailure {
                     captureError = "No se pudo iniciar la cámara"
                 }
@@ -150,6 +178,9 @@ fun CameraScreen(onDone: () -> Unit) {
             cameraProviderFuture.addListener(listener, ContextCompat.getMainExecutor(context))
         }
         onDispose {
+            zoomObserver?.let { cameraRef[0]?.cameraInfo?.zoomState?.removeObserver(it) }
+            cameraRef[0] = null
+            imageCaptureRef[0] = null
             runCatching { cameraProviderFuture.get().unbindAll() }
         }
     }
@@ -189,7 +220,16 @@ fun CameraScreen(onDone: () -> Unit) {
     ) {
         AndroidView(
             factory = { previewView },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(cameraProviderFuture) {
+                    detectTransformGestures { _, _, factor, _ ->
+                        if (factor != 1f) {
+                            val actual = cameraRef[0]?.cameraInfo?.zoomState?.value?.zoomRatio ?: zoomRatio
+                            cambiarZoom(actual * factor)
+                        }
+                    }
+                }
         )
 
         if (request != null) {
@@ -259,69 +299,101 @@ fun CameraScreen(onDone: () -> Unit) {
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(Modifier.size(16.dp))
-                    PrimaryButton("Solicitar permiso") {
+                    PrimaryButton("Solicitar permiso", containerColor = AzulAccion) {
                         permissionLauncher.launch(Manifest.permission.CAMERA)
                     }
                     Spacer(Modifier.size(8.dp))
                     TextButton(onClick = { galleryLauncher.launch("image/*") }) {
-                        Text("Elegir de galería", color = Color.White)
+                        Text("Elegir de galería", color = Color(0xFF90CAF9))
                     }
                     Spacer(Modifier.size(8.dp))
                     TextButton(onClick = onDone) {
-                        Text("Cancelar", color = Color.White)
+                        Text("Cancelar", color = RojoError)
                     }
                 }
             }
 
             else -> {
-                Row(
+                Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(24.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.Black.copy(alpha = 0.52f))
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
-                    TextButton(
-                        onClick = { galleryLauncher.launch("image/*") },
-                        enabled = !capturing
-                    ) {
-                        Text("Galería", color = Color.White)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Zoom", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            String.format(java.util.Locale.ROOT, "%.1f×", zoomRatio),
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
-                            .background(Color.White)
-                            .border(4.dp, Violeta, CircleShape)
-                            .clickable(enabled = !capturing) { takePicture() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (capturing) {
-                            androidx.compose.material3.CircularProgressIndicator(
-                                modifier = Modifier.size(34.dp),
-                                color = Violeta,
-                                strokeWidth = 3.dp
+                    if (maximumZoom > minimumZoom) {
+                        Slider(
+                            value = zoomRatio.coerceIn(minimumZoom, maximumZoom),
+                            onValueChange = ::cambiarZoom,
+                            valueRange = minimumZoom..maximumZoom,
+                            enabled = !capturing,
+                            colors = SliderDefaults.colors(
+                                thumbColor = AzulAccion,
+                                activeTrackColor = AzulAccion,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.48f)
                             )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(58.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFDDD9E8))
+                        )
+                    } else {
+                        Text("El dispositivo no ofrece zoom adicional", color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = { galleryLauncher.launch("image/*") },
+                            enabled = !capturing
+                        ) {
+                            Text("Galería", color = Color(0xFF90CAF9))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(66.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                                .border(4.dp, AzulAccion, CircleShape)
+                                .clickable(enabled = !capturing) { takePicture() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (capturing) {
+                                androidx.compose.material3.CircularProgressIndicator(
+                                    modifier = Modifier.size(32.dp),
+                                    color = AzulAccion,
+                                    strokeWidth = 3.dp
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF90CAF9))
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { flashOn = !flashOn },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (flashOn) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
+                                contentDescription = if (flashOn) "Apagar flash" else "Encender flash",
+                                tint = if (flashOn) Color(0xFFFFD54F) else Color.White
                             )
                         }
-                    }
-                    IconButton(
-                        onClick = { flashOn = !flashOn },
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (flashOn) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
-                            contentDescription = if (flashOn) "Apagar flash" else "Encender flash",
-                            tint = if (flashOn) Color(0xFFFFD54F) else Color.White
-                        )
                     }
                 }
             }

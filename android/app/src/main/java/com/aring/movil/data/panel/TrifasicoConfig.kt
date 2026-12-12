@@ -25,6 +25,7 @@ object TrifasicoConfig {
     val checklist: List<ChecklistDef> = listOf(
         ChecklistDef("tri_c1", "Chasis del tablero"),
         ChecklistDef("tri_c2", "Estado de pomeles"),
+        ChecklistDef("tri_c28", "Estado de chapas"),
         ChecklistDef("tri_c3", "Aterrizado de tapas y contratapas"),
         ChecklistDef("tri_c4", "Luces piloto"),
         ChecklistDef("tri_c5", "Relé de factor de potencia"),

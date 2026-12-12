@@ -369,10 +369,14 @@ export default function Documentos() {
                   <td>{tarea.tipoTarea}</td><td>{tarea.codigo}</td><td>{tarea.direccion}</td>
                   <td>{tarea.nombreRecinto}</td><td>{tarea.nombreTecnico}</td>
                   <td>{fechaTarea(tarea.fechaInicio)}</td><td>{fechaTarea(tarea.fechaFin)}</td>
-                  <td><button className="btn btn-primario boton-revisar-informe" onClick={() => abrirRevision(tarea)}
-                    disabled={cargandoRevision}>
-                    <Pencil size={15} /> Revisar
-                  </button></td>
+                  <td>{tarea.tieneTableros ? (
+                    <button className="btn btn-primario boton-revisar-informe" onClick={() => abrirRevision(tarea)}
+                      disabled={cargandoRevision}>
+                      <Pencil size={15} /> Revisar
+                    </button>
+                  ) : <span title="La tarea terminó, pero todavía no hay tableros recibidos en el servidor.">
+                    Sin tableros recibidos
+                  </span>}</td>
                 </tr>
               ))}</tbody>
             </table>

@@ -134,6 +134,12 @@ public class TareaService {
         Tarea tarea = buscarOError(id);
         EstadoTarea nuevo = request.getEstado();
 
+        if (nuevo == EstadoTarea.EN_PROCESO
+                && (tecnicoAutenticadoId == null || tarea.getTecnicoCabecera() == null
+                || !tarea.getTecnicoCabecera().getId().equals(tecnicoAutenticadoId))) {
+            throw new ApiException("Solo el técnico de cabecera puede iniciar esta tarea.", HttpStatus.FORBIDDEN);
+        }
+
         if (nuevo == EstadoTarea.FINALIZADA
                 && (tecnicoAutenticadoId == null || tarea.getTecnicoCabecera() == null
                 || !tarea.getTecnicoCabecera().getId().equals(tecnicoAutenticadoId))) {
@@ -193,8 +199,8 @@ public class TareaService {
         String nombreCabecera = cabecera.getNombre() + " " + cabecera.getApellido();
         for (Tecnico invitado : invitados) {
             notificacionService.crear(
-                    "Técnico: " + nombreCabecera + " te registró como ayudante en el informe de la tarea "
-                            + tarea.getCodigo() + ". La ejecución corresponde al técnico de cabecera.",
+                    "Técnico: " + nombreCabecera + " te invitó a colaborar en la tarea "
+                            + tarea.getCodigo() + ". Puedes registrar tus propios tableros y consultar los del equipo; solo cabecera puede iniciar y finalizar.",
                     TipoNotificacion.INVITACION,
                     tarea.getId(),
                     invitado.getId());
@@ -249,8 +255,8 @@ public class TareaService {
         for (Tecnico ayudante : nuevosAyudantes) {
             if (!idsActuales.contains(ayudante.getId())) {
                 notificacionService.crear(
-                        "Técnico: " + nombreCabecera + " te registró como ayudante en el informe de la tarea "
-                                + tarea.getCodigo() + ". La ejecución corresponde al técnico de cabecera.",
+                        "Técnico: " + nombreCabecera + " te invitó a colaborar en la tarea "
+                                + tarea.getCodigo() + ". Puedes registrar tus propios tableros y consultar los del equipo; solo cabecera puede iniciar y finalizar.",
                         TipoNotificacion.INVITACION, tarea.getId(), ayudante.getId());
             }
         }

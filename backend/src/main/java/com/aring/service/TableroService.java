@@ -3,6 +3,7 @@ package com.aring.service;
 import com.aring.dto.InformeTableroDto;
 import com.aring.dto.TableroNombreDto;
 import com.aring.dto.TableroRequest;
+import com.aring.dto.TableroResumenDto;
 import com.aring.exception.ApiException;
 import com.aring.model.ChecklistTablero;
 import com.aring.model.ImagenTablero;
@@ -42,15 +43,23 @@ public class TableroService {
         Tarea tarea = tareaRepository.findByIdForUpdate(tareaId)
                 .orElseThrow(() -> new ApiException("La tarea no existe.", HttpStatus.NOT_FOUND));
 
-        validarTecnicoCabecera(tarea, tecnicoIdToken);
+        validarTecnicoParticipante(tarea, tecnicoIdToken);
 
         if (request.getClientOperationId() != null && !request.getClientOperationId().isBlank()) {
             var existente = informeTableroRepository.findByClientOperationId(request.getClientOperationId());
             if (existente.isPresent()) {
-                if (!existente.get().getTarea().getId().equals(tareaId)) {
+                InformeTablero guardado = existente.get();
+                if (!guardado.getTarea().getId().equals(tareaId)) {
                     throw new ApiException("La clave de operación ya fue usada por otra tarea.", HttpStatus.CONFLICT);
                 }
-                return InformeTableroDto.from(existente.get());
+                if (guardado.getTecnico() == null || !guardado.getTecnico().getId().equals(tecnicoIdToken)) {
+                    throw new ApiException("Solo el técnico que creó este tablero puede modificarlo.", HttpStatus.FORBIDDEN);
+                }
+                if (tarea.getEstado() == com.aring.model.EstadoTarea.EN_PROCESO) {
+                    aplicarContenido(guardado, request);
+                    informeTableroRepository.save(guardado);
+                }
+                return InformeTableroDto.from(guardado);
             }
         }
 
@@ -76,7 +85,8 @@ public class TableroService {
                 ? request.getFechaRealizacion()
                 : Instant.now());
 
-        tecnicoRepository.findById(tecnicoIdToken).ifPresent(informe::setTecnico);
+        informe.setTecnico(tecnicoRepository.findById(tecnicoIdToken)
+                .orElseThrow(() -> new ApiException("El técnico autenticado no existe.", HttpStatus.FORBIDDEN)));
 
         request.getMediciones().forEach(m -> {
             MedicionTablero med = new MedicionTablero();
@@ -128,7 +138,7 @@ public class TableroService {
         }
         Tarea tarea = tareaRepository.findByIdForUpdate(tareaId)
                 .orElseThrow(() -> new ApiException("La tarea no existe.", HttpStatus.NOT_FOUND));
-        validarTecnicoCabecera(tarea, tecnicoIdToken);
+        validarTecnicoParticipante(tarea, tecnicoIdToken);
         if (tarea.getEstado() != com.aring.model.EstadoTarea.EN_PROCESO) {
             throw new ApiException("Solo se pueden editar tableros mientras la tarea está en proceso.",
                     HttpStatus.CONFLICT);
@@ -139,6 +149,9 @@ public class TableroService {
         }
         if (!informe.getTarea().getId().equals(tareaId)) {
             throw new ApiException("El tablero no pertenece a esta tarea.", HttpStatus.CONFLICT);
+        }
+        if (informe.getTecnico() == null || !informe.getTecnico().getId().equals(tecnicoIdToken)) {
+            throw new ApiException("Solo el técnico que creó este tablero puede modificarlo.", HttpStatus.FORBIDDEN);
         }
 
         try {
@@ -181,21 +194,101 @@ public class TableroService {
         return InformeTableroDto.from(informeTableroRepository.save(informe));
     }
 
-    @Transactional(readOnly = true)
-    public List<InformeTableroDto> listarPorTarea(Long tareaId) {
-        return informeTableroRepository.findAllByTareaIdOrderByIdAsc(tareaId).stream()
-                .map(InformeTableroDto::from).toList();
+    private void aplicarContenido(InformeTablero informe, TableroRequest request) {
+        try {
+            informe.setTipoTablero(TipoTablero.valueOf(request.getTipoTablero()));
+        } catch (IllegalArgumentException e) {
+            throw new ApiException("Tipo de tablero inválido: " + request.getTipoTablero(), HttpStatus.BAD_REQUEST);
+        }
+        informe.setDescripcion(request.getDescripcion().trim());
+        informe.setUbicacion(request.getUbicacion().trim());
+        informe.setNivel(request.getNivel().trim());
+        informe.setTamanio(request.getTamanioTablero());
+        informe.setReapriete(request.getReapriete());
+        informe.setAseo(request.getAseo());
+        informe.getMediciones().clear();
+        request.getMediciones().forEach(m -> {
+            MedicionTablero med = new MedicionTablero();
+            med.setVariableId(m.getVariableId()); med.setLabel(m.getLabel()); med.setUnit(m.getUnit());
+            med.setValor(m.getValor()); med.setFotoBase64(m.getFotoBase64()); informe.getMediciones().add(med);
+        });
+        informe.getChecklist().clear();
+        request.getChecklist().forEach(c -> {
+            ChecklistTablero item = new ChecklistTablero();
+            item.setItemId(c.getItemId()); item.setLabel(c.getLabel()); item.setStatus(c.getStatus());
+            item.setFotoBase64(c.getFotoBase64()); informe.getChecklist().add(item);
+        });
+        informe.getImagenes().clear();
+        request.getImagenes().forEach(i -> {
+            ImagenTablero img = new ImagenTablero(); img.setCategoria(i.getCategoria());
+            img.setIndice(i.getIndice()); img.setBase64(i.getBase64()); informe.getImagenes().add(img);
+        });
+        informe.getObservaciones().clear();
+        int orden = 0;
+        for (String obs : request.getObservaciones()) {
+            ObservacionTablero observacion = new ObservacionTablero();
+            observacion.setTexto(obs); observacion.setOrden(orden++); informe.getObservaciones().add(observacion);
+        }
     }
 
     @Transactional(readOnly = true)
-    public List<TableroNombreDto> listarNombresPorTarea(Long tareaId) {
+    public List<TableroResumenDto> listarPorTarea(Long tareaId, Long tecnicoIdToken) {
+        Tarea tarea = tareaRepository.findById(tareaId)
+                .orElseThrow(() -> new ApiException("La tarea no existe.", HttpStatus.NOT_FOUND));
+        validarTecnicoParticipante(tarea, tecnicoIdToken);
+        return informeTableroRepository.findAllByTareaIdOrderByFechaCreacionAscIdAsc(tareaId).stream()
+                .map(TableroResumenDto::from).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public InformeTableroDto obtener(Long tareaId, Long informeId, Long tecnicoIdToken) {
+        Tarea tarea = tareaRepository.findById(tareaId)
+                .orElseThrow(() -> new ApiException("La tarea no existe.", HttpStatus.NOT_FOUND));
+        validarTecnicoParticipante(tarea, tecnicoIdToken);
+        InformeTablero informe = informeTableroRepository.findById(informeId)
+                .orElseThrow(() -> new ApiException("El tablero no existe.", HttpStatus.NOT_FOUND));
+        if (!informe.getTarea().getId().equals(tareaId)) {
+            throw new ApiException("El tablero no pertenece a esta tarea.", HttpStatus.NOT_FOUND);
+        }
+        return InformeTableroDto.from(informe);
+    }
+
+    @Transactional
+    public void eliminar(Long tareaId, Long informeId, Long tecnicoIdToken) {
+        Tarea tarea = tareaRepository.findByIdForUpdate(tareaId)
+                .orElseThrow(() -> new ApiException("La tarea no existe.", HttpStatus.NOT_FOUND));
+        validarTecnicoParticipante(tarea, tecnicoIdToken);
+        if (tarea.getEstado() != com.aring.model.EstadoTarea.EN_PROCESO) {
+            throw new ApiException("Solo se pueden eliminar tableros mientras la tarea está en proceso.", HttpStatus.CONFLICT);
+        }
+        InformeTablero informe = informeTableroRepository.findById(informeId)
+                .orElseThrow(() -> new ApiException("El tablero no existe.", HttpStatus.NOT_FOUND));
+        if (!informe.getTarea().getId().equals(tareaId)) {
+            throw new ApiException("El tablero no pertenece a esta tarea.", HttpStatus.NOT_FOUND);
+        }
+        if (informe.getTecnico() == null || !informe.getTecnico().getId().equals(tecnicoIdToken)) {
+            throw new ApiException("Solo el técnico que creó este tablero puede eliminarlo.", HttpStatus.FORBIDDEN);
+        }
+        informeTableroRepository.delete(informe);
+        tarea.setTablerosRealizados(Math.max(0, tarea.getTablerosRealizados() - 1));
+        tareaRepository.save(tarea);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TableroNombreDto> listarNombresPorTarea(Long tareaId, Long tecnicoIdToken) {
+        Tarea tarea = tareaRepository.findById(tareaId)
+                .orElseThrow(() -> new ApiException("La tarea no existe.", HttpStatus.NOT_FOUND));
+        validarTecnicoParticipante(tarea, tecnicoIdToken);
         return informeTableroRepository.listarNombresPorTarea(tareaId);
     }
 
-    private void validarTecnicoCabecera(Tarea tarea, Long tecnicoIdToken) {
-        if (tecnicoIdToken == null || tarea.getTecnicoCabecera() == null
-                || !tarea.getTecnicoCabecera().getId().equals(tecnicoIdToken)) {
-            throw new ApiException("Solo el técnico de cabecera puede registrar o editar los tableros.",
+    private void validarTecnicoParticipante(Tarea tarea, Long tecnicoIdToken) {
+        boolean esCabecera = tarea.getTecnicoCabecera() != null && tecnicoIdToken != null
+                && tarea.getTecnicoCabecera().getId().equals(tecnicoIdToken);
+        boolean esAyudante = tecnicoIdToken != null && tarea.getTecnicosInvitados().stream()
+                .anyMatch(tecnico -> tecnico.getId().equals(tecnicoIdToken));
+        if (!esCabecera && !esAyudante) {
+            throw new ApiException("Solo los técnicos asignados a esta tarea pueden consultar o registrar tableros.",
                     HttpStatus.FORBIDDEN);
         }
     }

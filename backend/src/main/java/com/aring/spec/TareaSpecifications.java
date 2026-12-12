@@ -1,14 +1,11 @@
 package com.aring.spec;
 
 import com.aring.model.EstadoTarea;
-import com.aring.model.InformeTablero;
 import com.aring.model.Tarea;
 import com.aring.model.Tecnico;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
-import jakarta.persistence.criteria.Root;
-import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.time.Instant;
@@ -82,12 +79,6 @@ public final class TareaSpecifications {
             }
             if (fechaHasta != null) {
                 predicados.add(cb.lessThanOrEqualTo(root.get("fechaFin"), fechaHasta));
-            }
-            if (query != null) {
-                Subquery<Long> informes = query.subquery(Long.class);
-                Root<InformeTablero> informe = informes.from(InformeTablero.class);
-                informes.select(informe.get("id")).where(cb.equal(informe.get("tarea"), root));
-                predicados.add(cb.exists(informes));
             }
             return cb.and(predicados.toArray(new Predicate[0]));
         };

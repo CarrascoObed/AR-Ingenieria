@@ -6,5 +6,7 @@ public record RevisionInformeDto(
         Long tareaId,
         String estado,
         boolean informeFinalizado,
-        List<FilaValorizacionDto> filas) {
+        List<FilaValorizacionDto> filas,
+        String informacionAdicional,
+        List<CorreccionTextoInformeDto> correcciones) {
 }
