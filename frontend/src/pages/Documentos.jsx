@@ -112,16 +112,24 @@ export default function Documentos() {
       setError('');
     }
     try {
-      const [pendientes, definitivos] = await Promise.all([
+      const [pendientes, definitivos] = await Promise.allSettled([
         api.get('/documentos/informes/pendientes'),
         api.get('/documentos/informes/definitivos'),
       ]);
-      setTareasPendientes(pendientes.data);
-      setInformesDefinitivos(definitivos.data);
-    } catch (err) {
-      if (!silencioso) {
-        setError(err?.response?.data?.mensaje || 'No se pudieron cargar las listas de informes.');
+      const errores = [];
+      if (pendientes.status === 'fulfilled') {
+        setTareasPendientes(pendientes.value.data);
+      } else {
+        errores.push(`pendientes: ${pendientes.reason?.response?.data?.mensaje || 'no se pudieron cargar'}`);
       }
+      if (definitivos.status === 'fulfilled') {
+        setInformesDefinitivos(definitivos.value.data);
+      } else {
+        errores.push(`definitivos: ${definitivos.reason?.response?.data?.mensaje || 'no se pudieron cargar'}`);
+      }
+      if (!silencioso) setError(errores.length ? `Error al cargar informes ${errores.join('; ')}.` : '');
+    } catch {
+      if (!silencioso) setError('No se pudieron cargar las listas de informes.');
     } finally {
       cargandoListasRef.current = false;
       if (!silencioso) setCargandoTareas(false);
