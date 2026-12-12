@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -43,6 +44,9 @@ import com.aring.movil.ui.components.Tarjeta
 import com.aring.movil.ui.theme.TextoGris
 import com.aring.movil.ui.theme.TextoOscuro
 import com.aring.movil.ui.theme.Violeta
+import com.aring.movil.ui.theme.AzulAccion
+import com.aring.movil.ui.theme.NaranjaAccion
+import com.aring.movil.ui.theme.VerdeAccion
 
 @Composable
 fun DetalleTareaTecnico(
@@ -156,7 +160,8 @@ fun DetalleTareaTecnico(
         BtnPrimario(
             texto = "Ir a la dirección",
             modifier = Modifier.fillMaxWidth(),
-            icono = Icons.Filled.LocationOn
+            icono = Icons.Filled.LocationOn,
+            coloresFondo = listOf(AzulAccion, Color(0xFF0D47A1))
         ) {
             error = ""
             val uri = Uri.parse("geo:0,0?q=" + Uri.encode(tarea.direccion))
@@ -192,7 +197,12 @@ fun DetalleTareaTecnico(
                 fontSize = 13.sp
             )
             Spacer(Modifier.height(12.dp))
-            BtnPrimario("Corregir tableros", Modifier.fillMaxWidth(), onClick = onCorregirCierre)
+            BtnPrimario(
+                texto = "Corregir tableros",
+                modifier = Modifier.fillMaxWidth(),
+                coloresFondo = listOf(NaranjaAccion, Color(0xFFB45309)),
+                onClick = onCorregirCierre
+            )
         } else if (cierrePendiente) {
             Text(
                 "El cierre está bloqueado para edición. La tarea se marcará finalizada cuando el servidor confirme la recepción completa.",
@@ -211,15 +221,26 @@ fun DetalleTareaTecnico(
             )
         } else if (!tarea.esCabecera(tecnicoId)) {
             Text(
-                "Estás registrado como ayudante para aparecer en el informe. La ejecución y el registro de tableros corresponden al técnico de cabecera.",
+                "Puedes registrar tus propios tableros y consultar los de tus compañeros. Solo el técnico de cabecera puede iniciar o finalizar la tarea.",
                 color = TextoGris,
                 fontSize = 13.sp
             )
+            if (tarea.estado == "En proceso") {
+                Spacer(Modifier.height(12.dp))
+                BtnPrimario(
+                    texto = "Ver y registrar tableros",
+                    modifier = Modifier.fillMaxWidth(),
+                    icono = Icons.Filled.PlayArrow,
+                    coloresFondo = listOf(VerdeAccion, Color(0xFF176B35)),
+                    onClick = { onIngresar(tarea) }
+                )
+            }
         } else {
             BtnPrimario(
                 texto = if (tarea.estado == "En proceso") "Retomar tarea" else "Ingresar a la tarea",
                 modifier = Modifier.fillMaxWidth(),
-                icono = Icons.Filled.PlayArrow
+                icono = Icons.Filled.PlayArrow,
+                coloresFondo = listOf(VerdeAccion, Color(0xFF176B35))
             ) {
                 onIngresar(tarea)
             }

@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.border
 import androidx.compose.ui.platform.LocalFocusManager
@@ -29,13 +30,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.aring.movil.camera.CameraScreen
 import com.aring.movil.camera.OpenCamera
 import com.aring.movil.camera.PhotoBus
 import com.aring.movil.data.TableroExistente
+import com.aring.movil.data.Tecnico
+import com.aring.movil.data.OfflineSync
 import com.aring.movil.data.panel.TableroDraftStore
 import com.aring.movil.data.panel.MonofasicoState
 import com.aring.movil.data.panel.TrifasicoState
+import com.aring.movil.data.panel.TableroRepository
 import com.aring.movil.data.panel.TYPE_MONOFASICO
 import com.aring.movil.data.panel.TYPE_TRIFASICO
 import com.aring.movil.data.panel.newId
@@ -55,6 +61,7 @@ import com.aring.movil.ui.panel.common.PhaseScreen
 import com.aring.movil.ui.panel.common.SectionSubtitle
 import com.aring.movil.ui.panel.common.SectionTitle
 import com.aring.movil.ui.theme.BordeSuave
+import com.aring.movil.ui.theme.VerdeAccion
 import com.aring.movil.ui.theme.TextoGris
 import com.aring.movil.ui.theme.Violeta
 
@@ -83,6 +90,15 @@ private val SubPantallaSaver = listSaver<SubPantalla, String>(
         }
     }
 )
+
+private fun etapaDesdeNumero(numero: Int): SubPantalla = when (numero) {
+    2 -> SubPantalla.EvidenciasPrevias
+    3 -> SubPantalla.Variables
+    4 -> SubPantalla.Checklist
+    5 -> SubPantalla.Observaciones
+    6 -> SubPantalla.GuardarCambios
+    else -> SubPantalla.Registro
+}
 
 private fun cambiosMonofasico(actual: MonofasicoState, original: MonofasicoState): List<String> = buildList {
     if (actual.registration.descripcion != original.registration.descripcion) add("Descripción")
@@ -127,6 +143,7 @@ private fun cambiosTrifasico(actual: TrifasicoState, original: TrifasicoState): 
 fun TableroFlujo(
     tipo: String,
     tareaId: Int,
+    tecnico: Tecnico,
     inspectionId: String = newId(),
     tareaFinalizada: Boolean = false,
     onFinalizado: () -> Unit,
@@ -140,6 +157,8 @@ fun TableroFlujo(
     }
     val trifasicoState by trifasicoVm.state.collectAsState()
     val monofasicoState by monofasicoVm.state.collectAsState()
+    val trifasicoChangeVersion by trifasicoVm.changeVersion.collectAsState()
+    val monofasicoChangeVersion by monofasicoVm.changeVersion.collectAsState()
     val trifasicoOriginal = remember(tareaId, inspectionId) {
         TableroDraftStore.cargarTrifasico(tareaId, inspectionId) ?: TrifasicoState(inspectionId = inspectionId)
     }
@@ -152,10 +171,25 @@ fun TableroFlujo(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val nombresServidor = emptyList<TableroExistente>()
-    var sub by rememberSaveable(stateSaver = SubPantallaSaver) {
-        mutableStateOf<SubPantalla>(SubPantalla.Registro)
+    var sub by rememberSaveable(tareaId, tipo, inspectionId, stateSaver = SubPantallaSaver) {
+        mutableStateOf<SubPantalla>(etapaDesdeNumero(TableroDraftStore.cargarEtapa(tareaId, tipo, inspectionId)))
     }
     var fasePrevia by rememberSaveable { mutableIntStateOf(2) }
+
+    LaunchedEffect(tareaId, inspectionId, tipo) {
+        // Crear una sola ficha local al iniciar para reservar su orden y que siga
+        // apareciendo en la lista aunque el usuario salga antes de completar el flujo.
+        if (tipo == TYPE_TRIFASICO) TableroDraftStore.guardarTrifasico(tareaId, trifasicoState, inspectionId)
+        else TableroDraftStore.guardarMonofasico(tareaId, monofasicoState, inspectionId)
+    }
+
+    LaunchedEffect(tareaId, inspectionId, tipo, trifasicoChangeVersion, monofasicoChangeVersion) {
+        // Cada edición se escribe localmente; no espera a la etapa 6 ni contacta al servidor.
+        if (!eraTerminado) {
+            if (tipo == TYPE_TRIFASICO) TableroDraftStore.guardarTrifasico(tareaId, trifasicoState, inspectionId)
+            else TableroDraftStore.guardarMonofasico(tareaId, monofasicoState, inspectionId)
+        }
+    }
 
     val seleccionarEtapa: (Int) -> Unit = { step ->
         keyboardController?.hide()
@@ -197,6 +231,27 @@ fun TableroFlujo(
         else -> sub
     }
 
+    LaunchedEffect(tareaId, inspectionId, tipo, faseActual) {
+        val etapa = when (faseActual) {
+            SubPantalla.Registro -> 1
+            SubPantalla.EvidenciasPrevias -> 2
+            SubPantalla.Variables -> 3
+            SubPantalla.Checklist -> 4
+            SubPantalla.Observaciones -> 5
+            SubPantalla.GuardarCambios -> 6
+            SubPantalla.Camara -> return@LaunchedEffect
+        }
+        TableroDraftStore.guardarEtapa(tareaId, tipo, inspectionId, etapa)
+    }
+
+    val salirAlSelector = {
+        if (!eraTerminado) {
+            if (tipo == TYPE_TRIFASICO) TableroDraftStore.guardarTrifasico(tareaId, trifasicoVm.state.value, inspectionId)
+            else TableroDraftStore.guardarMonofasico(tareaId, monofasicoVm.state.value, inspectionId)
+        }
+        onVolver()
+    }
+
     Box(Modifier.fillMaxSize()) {
         when (faseActual) {
             SubPantalla.Camara -> Unit
@@ -207,7 +262,7 @@ fun TableroFlujo(
                     vm = trifasicoVm,
                     nombresServidor = nombresServidor,
                     onNext = { sub = SubPantalla.EvidenciasPrevias },
-                    onBack = onVolver,
+                    onBack = salirAlSelector,
                     onStepSelected = seleccionarEtapa
                 )
             } else {
@@ -215,7 +270,7 @@ fun TableroFlujo(
                     vm = monofasicoVm,
                     nombresServidor = nombresServidor,
                     onNext = { sub = SubPantalla.EvidenciasPrevias },
-                    onBack = onVolver,
+                    onBack = salirAlSelector,
                     onStepSelected = seleccionarEtapa
                 )
             }
@@ -226,7 +281,7 @@ fun TableroFlujo(
                 TrifasicoEvidenciasPreviasScreen(
                     vm = trifasicoVm,
                     onNext = { sub = SubPantalla.Variables },
-                    onBack = onVolver,
+                    onBack = salirAlSelector,
                     openCamera = openCamera,
                     onStepSelected = seleccionarEtapa
                 )
@@ -234,7 +289,7 @@ fun TableroFlujo(
                 MonofasicoEvidenciasPreviasScreen(
                     vm = monofasicoVm,
                     onNext = { sub = SubPantalla.Variables },
-                    onBack = onVolver,
+                    onBack = salirAlSelector,
                     openCamera = openCamera,
                     onStepSelected = seleccionarEtapa
                 )
@@ -246,7 +301,7 @@ fun TableroFlujo(
                 TrifasicoVariablesScreen(
                     vm = trifasicoVm,
                     onNext = { sub = SubPantalla.Checklist },
-                    onBack = onVolver,
+                    onBack = salirAlSelector,
                     openCamera = openCamera,
                     onStepSelected = seleccionarEtapa
                 )
@@ -254,7 +309,7 @@ fun TableroFlujo(
                 MonofasicoVariablesScreen(
                     vm = monofasicoVm,
                     onNext = { sub = SubPantalla.Checklist },
-                    onBack = onVolver,
+                    onBack = salirAlSelector,
                     openCamera = openCamera,
                     onStepSelected = seleccionarEtapa
                 )
@@ -266,7 +321,7 @@ fun TableroFlujo(
                 TrifasicoChecklistScreen(
                     vm = trifasicoVm,
                     onNext = { sub = SubPantalla.Observaciones },
-                    onBack = onVolver,
+                    onBack = salirAlSelector,
                     openCamera = openCamera,
                     onStepSelected = seleccionarEtapa
                 )
@@ -274,7 +329,7 @@ fun TableroFlujo(
                 MonofasicoChecklistScreen(
                     vm = monofasicoVm,
                     onNext = { sub = SubPantalla.Observaciones },
-                    onBack = onVolver,
+                    onBack = salirAlSelector,
                     openCamera = openCamera,
                     onStepSelected = seleccionarEtapa
                 )
@@ -285,14 +340,14 @@ fun TableroFlujo(
             if (tipo == TYPE_TRIFASICO) {
                 TrifasicoObservacionesScreen(
                     vm = trifasicoVm,
-                    onBack = onVolver,
+                    onBack = salirAlSelector,
                     onNext = { sub = SubPantalla.GuardarCambios },
                     onStepSelected = seleccionarEtapa
                 )
             } else {
                 MonofasicoObservacionesScreen(
                     vm = monofasicoVm,
-                    onBack = onVolver,
+                    onBack = salirAlSelector,
                     onNext = { sub = SubPantalla.GuardarCambios },
                     onStepSelected = seleccionarEtapa
                 )
@@ -311,6 +366,7 @@ fun TableroFlujo(
                 ubicacion = if (tipo == TYPE_TRIFASICO) trifasicoState.registration.ubicacion else monofasicoState.registration.ubicacion,
                 nivel = if (tipo == TYPE_TRIFASICO) trifasicoState.registration.nivel else monofasicoState.registration.nivel,
                 seccionesModificadas = seccionesModificadas,
+                puedeGuardar = !eraTerminado || seccionesModificadas.isNotEmpty(),
                 guardando = guardando,
                 error = errorGuardado,
                 onBack = { sub = SubPantalla.Observaciones },
@@ -328,7 +384,29 @@ fun TableroFlujo(
                     errorGuardado = null
                     runCatching {
                         check(!tareaFinalizada) { "La tarea ya está finalizada y no admite cambios." }
-                        if (tipo == TYPE_TRIFASICO) trifasicoVm.finalize() else monofasicoVm.finalize()
+                        val reporte = if (tipo == TYPE_TRIFASICO) {
+                            trifasicoVm.finalize()
+                            withContext(Dispatchers.IO) {
+                                TableroRepository.buildTrifasico(tareaId, tecnico.id, trifasicoVm.state.value)
+                            }
+                        } else {
+                            monofasicoVm.finalize()
+                            withContext(Dispatchers.IO) {
+                                TableroRepository.buildMonofasico(tareaId, tecnico.id, monofasicoVm.state.value)
+                            }
+                        }
+                        val creadoEn = withContext(Dispatchers.IO) {
+                            TableroDraftStore.fechaCreacion(tareaId, tipo, inspectionId)
+                        }
+                        if (creadoEn > 0L) {
+                            reporte.put("fechaRealizacion", java.time.Instant.ofEpochMilli(creadoEn).toString())
+                        }
+                        OfflineSync.guardarInforme(
+                            tareaId = tareaId,
+                            tecnico = tecnico,
+                            payload = reporte,
+                            deferUntilFinalization = false
+                        )
                         onFinalizado()
                     }.onFailure { e -> errorGuardado = e.message ?: "No se pudieron guardar los cambios." }
                     guardando = false
@@ -350,6 +428,7 @@ private fun GuardarCambiosScreen(
     ubicacion: String,
     nivel: String,
     seccionesModificadas: List<String>,
+    puedeGuardar: Boolean,
     guardando: Boolean,
     error: String?,
     onBack: () -> Unit,
@@ -373,7 +452,11 @@ private fun GuardarCambiosScreen(
             }
         }
         Text(
-            text = if (seccionesModificadas.isNotEmpty()) "Hay cambios pendientes por guardar." else "No hay cambios pendientes.",
+            text = when {
+                titulo == "Guardar tablero" -> "El tablero está listo para finalizar."
+                seccionesModificadas.isNotEmpty() -> "Hay cambios pendientes por guardar."
+                else -> "No hay cambios pendientes."
+            },
             modifier = Modifier.padding(top = 16.dp), color = TextoGris
         )
         Text(
@@ -381,17 +464,17 @@ private fun GuardarCambiosScreen(
             modifier = Modifier.padding(top = 8.dp), color = TextoGris, fontSize = 13.sp
         )
         error?.let { Text(it, modifier = Modifier.padding(top = 12.dp), color = Color(0xFFB3261E)) }
-        val puedeGuardar = seccionesModificadas.isNotEmpty() && !guardando
+        val habilitado = puedeGuardar && !guardando
         Button(
             onClick = onSave,
-            enabled = puedeGuardar,
+            enabled = habilitado,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 20.dp)
-                .border(1.dp, if (puedeGuardar) Violeta else BordeSuave, RoundedCornerShape(16.dp)),
+                .border(1.dp, if (habilitado) VerdeAccion else BordeSuave, RoundedCornerShape(16.dp)),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = Violeta,
+                containerColor = VerdeAccion,
                 contentColor = Color.White,
                 disabledContainerColor = Color.White,
                 disabledContentColor = TextoGris
@@ -399,5 +482,5 @@ private fun GuardarCambiosScreen(
         ) {
             Text(if (guardando) "Guardando…" else titulo, fontWeight = FontWeight.SemiBold)
         }
-    }, onNext = onSave, nextEnabled = seccionesModificadas.isNotEmpty() && !guardando, nextLoading = guardando)
+    }, onNext = onSave, nextEnabled = puedeGuardar && !guardando, nextLoading = guardando)
 }

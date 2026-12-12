@@ -137,7 +137,7 @@ class DocumentoServiceTest {
         checkTermo.setFotoBase64(fotoBase64());
         informe.getChecklist().add(checkTermo);
 
-        when(informeTableroRepository.findAllByTareaIdOrderByIdAsc(anyLong()))
+        when(informeTableroRepository.findAllByTareaIdOrderByFechaCreacionAscIdAsc(anyLong()))
                 .thenReturn(List.of(informe));
     }
 
@@ -278,7 +278,7 @@ class DocumentoServiceTest {
         segundo.setUbicacion("Pasillo B");
         segundo.setDescripcion("Tablero secundario");
 
-        when(informeTableroRepository.findAllByTareaIdOrderByIdAsc(anyLong()))
+        when(informeTableroRepository.findAllByTareaIdOrderByFechaCreacionAscIdAsc(anyLong()))
                 .thenReturn(List.of(primero, segundo));
 
         byte[] bytes = documentoService.finalizadasWord(null, null, null);
@@ -361,7 +361,7 @@ class DocumentoServiceTest {
     @Test
     void finalizadasWordTareaSinTablerosLanzaError() {
         when(tareaRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(tareas);
-        when(informeTableroRepository.findAllByTareaIdOrderByIdAsc(anyLong())).thenReturn(List.of());
+        when(informeTableroRepository.findAllByTareaIdOrderByFechaCreacionAscIdAsc(anyLong())).thenReturn(List.of());
 
         ApiException ex = assertThrows(ApiException.class,
                 () -> documentoService.finalizadasWord("M-0001", null, null));
@@ -372,7 +372,7 @@ class DocumentoServiceTest {
     @Test
     void finalizadasExcelTareaSinTablerosLanzaError() {
         when(tareaRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(tareas);
-        when(informeTableroRepository.findAllByTareaIdOrderByIdAsc(anyLong())).thenReturn(List.of());
+        when(informeTableroRepository.findAllByTareaIdOrderByFechaCreacionAscIdAsc(anyLong())).thenReturn(List.of());
 
         ApiException ex = assertThrows(ApiException.class,
                 () -> documentoService.finalizadasExcel("M-0001", null, null));
@@ -432,8 +432,8 @@ class DocumentoServiceTest {
         informe.setNivel("3");
         informe.setUbicacion("Pasillo A");
         informe.setDescripcion("Tablero principal");
-        when(informeTableroRepository.findAllByTareaIdOrderByIdAsc(1L)).thenReturn(List.of(informe));
-        when(informeTableroRepository.findAllByTareaIdOrderByIdAsc(2L)).thenReturn(List.of());
+        when(informeTableroRepository.findAllByTareaIdOrderByFechaCreacionAscIdAsc(1L)).thenReturn(List.of(informe));
+        when(informeTableroRepository.findAllByTareaIdOrderByFechaCreacionAscIdAsc(2L)).thenReturn(List.of());
 
         byte[] bytes = documentoService.informeTareasWord(null, null, null, null, null);
 
@@ -447,7 +447,7 @@ class DocumentoServiceTest {
     @Test
     void informeTareasWordSinTablerosLanzaError() {
         when(tareaRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(tareas);
-        when(informeTableroRepository.findAllByTareaIdOrderByIdAsc(anyLong())).thenReturn(List.of());
+        when(informeTableroRepository.findAllByTareaIdOrderByFechaCreacionAscIdAsc(anyLong())).thenReturn(List.of());
 
         ApiException ex = assertThrows(ApiException.class,
                 () -> documentoService.informeTareasWord(null, null, null, null, null));

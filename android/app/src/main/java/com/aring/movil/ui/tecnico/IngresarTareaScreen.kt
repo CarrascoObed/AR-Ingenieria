@@ -28,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -50,6 +51,8 @@ import com.aring.movil.ui.components.SeccionFormulario
 import com.aring.movil.ui.components.Tarjeta
 import com.aring.movil.ui.theme.TextoGris
 import com.aring.movil.ui.theme.TextoOscuro
+import com.aring.movil.ui.theme.VerdeAccion
+import com.aring.movil.ui.theme.RojoError
 import com.aring.movil.ui.theme.VioletaOscuro
 import kotlinx.coroutines.launch
 import java.time.OffsetDateTime
@@ -196,7 +199,7 @@ fun IngresarTareaScreen(
                             Icon(
                                 Icons.Filled.Close,
                                 contentDescription = "Quitar invitado",
-                                tint = TextoGris
+                                tint = RojoError
                             )
                         }
                     }
@@ -208,7 +211,8 @@ fun IngresarTareaScreen(
                     BtnSecundario(
                         texto = "Agregar otro técnico invitado",
                         modifier = Modifier.fillMaxWidth(),
-                        icono = Icons.Filled.Add
+                        icono = Icons.Filled.Add,
+                        colorAccion = VerdeAccion
                     ) {
                         ayudantes.add("")
                     }
@@ -241,6 +245,7 @@ fun IngresarTareaScreen(
                     texto = "Continuar con tableros (sin conexión)",
                     modifier = Modifier.fillMaxWidth(),
                     icono = Icons.Filled.PlayArrow,
+                    coloresFondo = listOf(VerdeAccion, Color(0xFF176B35)),
                     onClick = onContinuar
                 )
             } else {
@@ -248,7 +253,8 @@ fun IngresarTareaScreen(
                     texto = "Iniciar tarea",
                     modifier = Modifier.fillMaxWidth(),
                     cargando = cargando,
-                    icono = Icons.Filled.PlayArrow
+                    icono = Icons.Filled.PlayArrow,
+                    coloresFondo = listOf(Color(0xFF2E7D32), Color(0xFF1B5E20))
                 ) {
                     scope.launch {
                         cargando = true

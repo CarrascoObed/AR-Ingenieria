@@ -236,7 +236,7 @@ public class DocumentoService {
             int fila = 2;
             boolean primerBloque = true;
             for (Tarea tarea : tareas) {
-                List<InformeTablero> informes = informeTableroRepository.findAllByTareaIdOrderByIdAsc(tarea.getId())
+                List<InformeTablero> informes = informeTableroRepository.findAllByTareaIdOrderByFechaCreacionAscIdAsc(tarea.getId())
                         .stream()
                         .sorted(OrdenTablerosPorPiso.ascendente())
                         .filter(informe -> !observacionesConTexto(informe).isEmpty())
@@ -458,7 +458,7 @@ public class DocumentoService {
         }
         List<Tarea> tareas = buscarTareas(null, null, null, EstadoTarea.FINALIZADA, null, null).stream()
                 .filter(tarea -> fechaDentroDelPeriodo(tarea, anio, mes))
-                .filter(tarea -> !informeTableroRepository.findAllByTareaIdOrderByIdAsc(tarea.getId()).isEmpty())
+                .filter(tarea -> !informeTableroRepository.findAllByTareaIdOrderByFechaCreacionAscIdAsc(tarea.getId()).isEmpty())
                 .sorted(Comparator.comparing(this::fechaParaDocumento,
                         Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
@@ -629,7 +629,7 @@ public class DocumentoService {
         Tarea tarea = tareaRepository.findById(tareaId)
                 .orElseThrow(() -> new ApiException("La tarea no existe.",
                         org.springframework.http.HttpStatus.NOT_FOUND));
-        if (informeTableroRepository.findAllByTareaIdOrderByIdAsc(tarea.getId()).isEmpty()) {
+        if (informeTableroRepository.findAllByTareaIdOrderByFechaCreacionAscIdAsc(tarea.getId()).isEmpty()) {
             throw new ApiException("La tarea " + tarea.getCodigo()
                             + " no tiene tableros inspeccionados para generar el informe.",
                     org.springframework.http.HttpStatus.NOT_FOUND);
@@ -714,7 +714,7 @@ public class DocumentoService {
                                     Instant fechaDesde, Instant fechaHasta) {
         List<Tarea> tareas = buscarTareas(codigo, nombreTecnico, nombreRecinto, null, fechaDesde, fechaHasta);
         List<Tarea> conDatos = tareas.stream()
-                .filter(t -> !informeTableroRepository.findAllByTareaIdOrderByIdAsc(t.getId()).isEmpty())
+                .filter(t -> !informeTableroRepository.findAllByTareaIdOrderByFechaCreacionAscIdAsc(t.getId()).isEmpty())
                 .toList();
         if (conDatos.isEmpty()) {
             String mensaje = codigo != null && !codigo.isBlank()
@@ -741,7 +741,7 @@ public class DocumentoService {
 
             boolean hayInformes = false;
             for (Tarea tarea : tareas) {
-                List<InformeTablero> informes = informeTableroRepository.findAllByTareaIdOrderByIdAsc(tarea.getId())
+                List<InformeTablero> informes = informeTableroRepository.findAllByTareaIdOrderByFechaCreacionAscIdAsc(tarea.getId())
                         .stream()
                         .sorted(OrdenTablerosPorPiso.ascendente())
                         .toList();
@@ -2264,7 +2264,7 @@ public class DocumentoService {
                     org.springframework.http.HttpStatus.NOT_FOUND);
         }
         List<Tarea> conDatos = tareas.stream()
-                .filter(t -> !informeTableroRepository.findAllByTareaIdOrderByIdAsc(t.getId()).isEmpty())
+                .filter(t -> !informeTableroRepository.findAllByTareaIdOrderByFechaCreacionAscIdAsc(t.getId()).isEmpty())
                 .toList();
         if (conDatos.isEmpty()) {
             String mensaje = codigo != null && !codigo.isBlank()

@@ -7,8 +7,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aring.movil.data.Repositorio
 import com.aring.movil.data.Tecnico
+import com.aring.movil.data.OfflineSync
 import com.aring.movil.data.panel.MonofasicoState
 import com.aring.movil.data.panel.TableroDraftStore
+import com.aring.movil.data.panel.TableroRepository
 import com.aring.movil.data.panel.TrifasicoState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -32,23 +34,26 @@ class RegistroTableroViewModel : ViewModel() {
 
     fun enviarTrifasico(tareaId: Int, tecnico: Tecnico, st: TrifasicoState) {
         if (estado is EstadoEnvio.Enviando) return
-        ejecutarGuardadoLocal(tareaId) {
+        ejecutarGuardadoLocal(tareaId, tecnico) {
             TableroDraftStore.guardarTrifasico(tareaId, st.copy(finished = true), st.inspectionId)
+            TableroRepository.buildTrifasico(tareaId, tecnico.id, st.copy(finished = true))
         }
     }
 
     fun enviarMonofasico(tareaId: Int, tecnico: Tecnico, st: MonofasicoState) {
         if (estado is EstadoEnvio.Enviando) return
-        ejecutarGuardadoLocal(tareaId) {
+        ejecutarGuardadoLocal(tareaId, tecnico) {
             TableroDraftStore.guardarMonofasico(tareaId, st.copy(finished = true), st.inspectionId)
+            TableroRepository.buildMonofasico(tareaId, tecnico.id, st.copy(finished = true))
         }
     }
 
-    private fun ejecutarGuardadoLocal(tareaId: Int, guardar: () -> Unit) {
+    private fun ejecutarGuardadoLocal(tareaId: Int, tecnico: Tecnico, guardar: () -> org.json.JSONObject) {
         viewModelScope.launch {
             estado = EstadoEnvio.Enviando
             try {
-                withContext(Dispatchers.IO) { guardar() }
+                val reporte = withContext(Dispatchers.IO) { guardar() }
+                OfflineSync.guardarInforme(tareaId, tecnico, reporte, deferUntilFinalization = false)
                 Repositorio.registrarTableroEnDispositivo(tareaId)
                 estado = EstadoEnvio.Exito
             } catch (e: Exception) {

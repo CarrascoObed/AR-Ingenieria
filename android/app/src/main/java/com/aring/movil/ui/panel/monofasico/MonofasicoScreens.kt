@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.input.KeyboardType
@@ -41,6 +42,9 @@ import com.aring.movil.ui.panel.common.SectionTitle
 import com.aring.movil.ui.panel.common.Spacing12
 import com.aring.movil.ui.panel.common.Spacing16
 import com.aring.movil.ui.panel.common.Spacing8
+import com.aring.movil.ui.theme.AzulAccion
+import com.aring.movil.ui.theme.NaranjaAccion
+import com.aring.movil.ui.theme.GrisAccion
 
 @Composable
 fun MonofasicoRegistroScreen(
@@ -119,13 +123,15 @@ fun MonofasicoRegistroScreen(
                     nombreDuplicadoConfirmado = normalizarNombre(nombreDuplicadoDetectado)
                     vm.marcarDuplicado()
                     nombreDuplicadoDetectado = ""
-                }) { Text("Continuar") }
+                }, colors = ButtonDefaults.buttonColors(containerColor = NaranjaAccion)) {
+                    Text("Continuar")
+                }
             },
             dismissButton = {
                 TextButton(onClick = {
                     nombreDuplicadoDetectado = ""
                     descripcionFocusRequester.requestFocus()
-                }) { Text("Cambiar nombre") }
+                }) { Text("Cambiar nombre", color = GrisAccion) }
             }
         )
     }
@@ -187,7 +193,7 @@ fun MonofasicoEvidenciasPreviasScreen(
                 )
                 Spacing12()
             }
-            PrimaryButton("Agregar foto", modifier = Modifier.bringIntoViewRequester(agregarFotoRequester)) {
+            PrimaryButton("Agregar foto", modifier = Modifier.bringIntoViewRequester(agregarFotoRequester), containerColor = AzulAccion) {
                 val nextIndex = (state.previousPhotos.maxOfOrNull { it.index } ?: 0) + 1
                 openCamera(2, PhotoBus.CATEGORY_PREVIOUS, null, nextIndex, "Evidencia previa $nextIndex")
             }

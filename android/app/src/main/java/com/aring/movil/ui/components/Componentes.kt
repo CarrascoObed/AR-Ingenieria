@@ -80,6 +80,7 @@ import com.aring.movil.ui.theme.FondoChipRojo
 import com.aring.movil.ui.theme.FondoChipVerde
 import com.aring.movil.ui.theme.FondoGris
 import com.aring.movil.ui.theme.GrisDeshabilitado
+import com.aring.movil.ui.theme.GrisAccion
 import com.aring.movil.ui.theme.RojoError
 import com.aring.movil.ui.theme.TextoChipAmarillo
 import com.aring.movil.ui.theme.TextoGris
@@ -292,13 +293,14 @@ fun BtnPrimario(
     cargando: Boolean = false,
     chico: Boolean = false,
     icono: ImageVector? = null,
+    coloresFondo: List<Color>? = null,
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(10.dp)
     val padH = if (chico) 14.dp else 18.dp
     val padV = if (chico) 8.dp else 12.dp
     val fondo = if (enabled) {
-        Brush.linearGradient(listOf(Violeta, VioletaOscuro))
+        Brush.linearGradient(coloresFondo ?: listOf(Violeta, VioletaOscuro))
     } else {
         SolidColor(GrisDeshabilitado)
     }
@@ -340,13 +342,14 @@ fun BtnSecundario(
     enabled: Boolean = true,
     chico: Boolean = false,
     icono: ImageVector? = null,
+    colorAccion: Color = Violeta,
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(10.dp)
     val padH = if (chico) 12.dp else 18.dp
     val padV = if (chico) 7.dp else 12.dp
-    val color = if (enabled) Violeta else TextoGris
-    val borde = if (enabled) Violeta else GrisDeshabilitado
+    val color = if (enabled) colorAccion else TextoGris
+    val borde = if (enabled) colorAccion else GrisDeshabilitado
     Box(
         modifier = modifier
             .clip(shape)
@@ -498,7 +501,7 @@ fun ConfirmarDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    BtnSecundario(cancelarTexto, onClick = onCancelar)
+                    BtnSecundario(cancelarTexto, colorAccion = GrisAccion, onClick = onCancelar)
                     BtnRiesgo(confirmarTexto, onClick = onConfirmar)
                 }
             }

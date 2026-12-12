@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -42,6 +43,9 @@ import com.aring.movil.ui.components.CampoSelect
 import com.aring.movil.ui.components.SeccionFormulario
 import com.aring.movil.ui.theme.TextoGris
 import com.aring.movil.ui.theme.TextoOscuro
+import com.aring.movil.ui.theme.AzulAccion
+import com.aring.movil.ui.theme.GrisAccion
+import com.aring.movil.ui.theme.VerdeAccion
 import com.aring.movil.ui.theme.VioletaOscuro
 import kotlinx.coroutines.launch
 
@@ -116,7 +120,7 @@ fun AdministrarAyudantesScreen(
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            "Puedes agregar o quitar hasta cinco ayudantes mientras la tarea esté abierta. Se registran para aparecer en el informe; no habilita la edición de la tarea por otros técnicos.",
+            "Puedes agregar o quitar hasta cinco ayudantes mientras la tarea esté abierta. Cada técnico puede crear y editar sus propios tableros y consultar los de sus compañeros. Solo cabecera inicia y finaliza la tarea.",
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
             color = TextoGris,
@@ -133,7 +137,8 @@ fun AdministrarAyudantesScreen(
                 Spacer(Modifier.height(8.dp))
                 BtnSecundario(
                     texto = "Reintentar cargar técnicos",
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    colorAccion = AzulAccion
                 ) {
                     scope.launch { cargarTecnicosActuales() }
                 }
@@ -171,7 +176,8 @@ fun AdministrarAyudantesScreen(
                 BtnSecundario(
                     texto = "Agregar ayudante",
                     modifier = Modifier.fillMaxWidth(),
-                    icono = Icons.Filled.Add
+                    icono = Icons.Filled.Add,
+                    colorAccion = VerdeAccion
                 ) {
                     ayudantes.add("")
                 }
@@ -188,7 +194,8 @@ fun AdministrarAyudantesScreen(
         BtnPrimario(
             texto = "Guardar cambios",
             modifier = Modifier.fillMaxWidth(),
-            cargando = guardando
+            cargando = guardando,
+            coloresFondo = listOf(VerdeAccion, Color(0xFF176B35))
         ) {
             val ids = ayudantes.mapNotNull { it.toIntOrNull() }.distinct()
             if (ayudantes.any { it.isNotBlank() && it.toIntOrNull() == null } || ids.size > 5) {
@@ -214,6 +221,7 @@ fun AdministrarAyudantesScreen(
         BtnSecundario(
             texto = "Cancelar",
             modifier = Modifier.fillMaxWidth(),
+            colorAccion = GrisAccion,
             onClick = { onGuardado(tarea) }
         )
     }

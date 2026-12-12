@@ -287,7 +287,7 @@ public class RevisionInformeService {
         if (tarea.getEstado() != EstadoTarea.FINALIZADA) {
             throw new ApiException("Solo se pueden revisar tareas finalizadas.", HttpStatus.CONFLICT);
         }
-        if (informeRepository.findAllByTareaIdOrderByIdAsc(tareaId).isEmpty()) {
+        if (informeRepository.findAllByTareaIdOrderByFechaCreacionAscIdAsc(tareaId).isEmpty()) {
             throw new ApiException("La tarea no tiene tableros inspeccionados para generar el informe.",
                     HttpStatus.NOT_FOUND);
         }
@@ -296,7 +296,7 @@ public class RevisionInformeService {
 
     private List<FilaValorizacionDto> filasIniciales(Long tareaId) {
         List<FilaValorizacionDto> filas = new ArrayList<>();
-        for (InformeTablero informe : informeRepository.findAllByTareaIdOrderByIdAsc(tareaId).stream()
+        for (InformeTablero informe : informeRepository.findAllByTareaIdOrderByFechaCreacionAscIdAsc(tareaId).stream()
                 .sorted(OrdenTablerosPorPiso.ascendente()).toList()) {
             String tipo = informe.getTipoTablero() == null || "MONOFASICO".equals(informe.getTipoTablero().name())
                     ? "Monofásico" : informe.getTipoTablero().getEtiqueta();

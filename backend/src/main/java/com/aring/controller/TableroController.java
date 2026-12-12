@@ -3,10 +3,12 @@ package com.aring.controller;
 import com.aring.dto.InformeTableroDto;
 import com.aring.dto.TableroNombreDto;
 import com.aring.dto.TableroRequest;
+import com.aring.dto.TableroResumenDto;
 import com.aring.security.JwtUtil;
 import com.aring.service.TableroService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -45,13 +47,29 @@ public class TableroController {
     }
 
     @GetMapping
-    public List<InformeTableroDto> listar(@PathVariable Long tareaId) {
-        return tableroService.listarPorTarea(tareaId);
+    public List<TableroResumenDto> listar(@PathVariable Long tareaId,
+                                         @RequestHeader(value = "Authorization", required = false) String authorization) {
+        return tableroService.listarPorTarea(tareaId, tecnicoIdDeToken(authorization));
+    }
+
+    @GetMapping("/{informeId}")
+    public InformeTableroDto obtener(@PathVariable Long tareaId,
+                                     @PathVariable Long informeId,
+                                     @RequestHeader(value = "Authorization", required = false) String authorization) {
+        return tableroService.obtener(tareaId, informeId, tecnicoIdDeToken(authorization));
+    }
+
+    @DeleteMapping("/{informeId}")
+    public void eliminar(@PathVariable Long tareaId,
+                         @PathVariable Long informeId,
+                         @RequestHeader(value = "Authorization", required = false) String authorization) {
+        tableroService.eliminar(tareaId, informeId, tecnicoIdDeToken(authorization));
     }
 
     @GetMapping("/nombres")
-    public List<TableroNombreDto> listarNombres(@PathVariable Long tareaId) {
-        return tableroService.listarNombresPorTarea(tareaId);
+    public List<TableroNombreDto> listarNombres(@PathVariable Long tareaId,
+                                                @RequestHeader(value = "Authorization", required = false) String authorization) {
+        return tableroService.listarNombresPorTarea(tareaId, tecnicoIdDeToken(authorization));
     }
 
     private Long tecnicoIdDeToken(String authorization) {

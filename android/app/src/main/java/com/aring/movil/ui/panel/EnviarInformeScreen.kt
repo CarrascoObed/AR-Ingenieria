@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -41,6 +43,8 @@ import com.aring.movil.data.panel.TYPE_TRIFASICO
 import com.aring.movil.data.panel.TableroDraftStore
 import com.aring.movil.data.panel.TrifasicoState
 import com.aring.movil.ui.theme.FondoGris
+import com.aring.movil.ui.theme.AzulAccion
+import com.aring.movil.ui.theme.GrisAccion
 import com.aring.movil.ui.theme.RojoError
 import com.aring.movil.ui.theme.TextoGris
 import com.aring.movil.ui.theme.TextoOscuro
@@ -204,7 +208,7 @@ fun EnviarInformeScreen(
                         .height(56.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                        containerColor = Violeta,
+                        containerColor = AzulAccion,
                         contentColor = androidx.compose.ui.graphics.Color.White
                     )
                 ) {
@@ -217,9 +221,11 @@ fun EnviarInformeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = GrisAccion),
+                    border = BorderStroke(1.dp, GrisAccion)
                 ) {
-                    Text("Volver sin enviar", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Volver sin enviar", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = GrisAccion)
                 }
             }
         }

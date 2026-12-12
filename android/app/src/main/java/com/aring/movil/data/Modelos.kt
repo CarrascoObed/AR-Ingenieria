@@ -29,8 +29,8 @@ data class Tarea(
 
     fun esInvitado(tecnicoId: Int): Boolean = tecnicoAyudantesIds.contains(tecnicoId)
 
-    /** Una tarea solo se ejecuta desde la cuenta de su técnico de cabecera. */
-    fun esDeTecnico(tecnicoId: Int): Boolean = esCabecera(tecnicoId)
+    /** Indica que el técnico participa en esta tarea; los permisos de cabecera se validan por separado. */
+    fun esDeTecnico(tecnicoId: Int): Boolean = esCabecera(tecnicoId) || esInvitado(tecnicoId)
 }
 
 data class TableroExistente(
@@ -40,6 +40,20 @@ data class TableroExistente(
     val tipoTablero: String,
     val tamanioTablero: String?,
     val clientOperationId: String?
+)
+
+data class TableroCompartido(
+    val id: Long,
+    val tareaId: Long,
+    val clientOperationId: String?,
+    val tipoTablero: String,
+    val tamanioTablero: String?,
+    val descripcion: String,
+    val ubicacion: String,
+    val nivel: String,
+    val tecnicoId: Int?,
+    val tecnicoNombre: String,
+    val fechaCreacion: String?
 )
 
 fun inicialesDe(nombre: String, apellido: String): String =

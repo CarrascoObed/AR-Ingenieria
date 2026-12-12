@@ -40,6 +40,7 @@ import com.aring.movil.data.OfflineTaskCache
 import com.aring.movil.data.Prefs
 import com.aring.movil.data.Repositorio
 import com.aring.movil.data.Tarea
+import com.aring.movil.data.TableroCompartido
 import com.aring.movil.data.Tecnico
 import com.aring.movil.data.inicialesDe
 import com.aring.movil.data.panel.TableroDraftStore
@@ -51,6 +52,7 @@ import com.aring.movil.ui.components.TopBar
 import com.aring.movil.ui.panel.TableroConfirmacion
 import com.aring.movil.ui.panel.TableroFlujo
 import com.aring.movil.ui.panel.TableroSeleccion
+import com.aring.movil.ui.panel.TableroCompartidoScreen
 import com.aring.movil.ui.screens.LoginScreen
 import com.aring.movil.ui.tecnico.AdministrarAyudantesScreen
 import com.aring.movil.ui.tecnico.DetalleTareaTecnico
@@ -60,6 +62,7 @@ import com.aring.movil.ui.theme.FondoGris
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 
 private val ITEMS_TECNICO = listOf(
     "Tareas" to Icons.Filled.List,
@@ -115,6 +118,7 @@ private sealed interface PantallaTec {
     data class Ingresar(val tarea: Tarea) : PantallaTec
     data class SeleccionTablero(val tarea: Tarea) : PantallaTec
     data class FlujoTablero(val tarea: Tarea, val tipo: String, val inspectionId: String) : PantallaTec
+    data class ConsultaTablero(val tareaId: Int, val tableroId: Long) : PantallaTec
     data class Confirmacion(val tarea: Tarea) : PantallaTec
 }
 
@@ -127,6 +131,7 @@ private val PantallaTecSaver = listSaver<PantallaTec, String>(
             is PantallaTec.Ingresar -> listOf("Ingresar", pantalla.tarea.id.toString())
             is PantallaTec.SeleccionTablero -> listOf("SeleccionTablero", pantalla.tarea.id.toString())
             is PantallaTec.FlujoTablero -> listOf("FlujoTablero", pantalla.tarea.id.toString(), pantalla.tipo, pantalla.inspectionId)
+            is PantallaTec.ConsultaTablero -> listOf("ConsultaTablero", pantalla.tareaId.toString(), pantalla.tableroId.toString())
             is PantallaTec.Confirmacion -> listOf("Confirmacion", pantalla.tarea.id.toString())
         }
     },
@@ -139,6 +144,9 @@ private val PantallaTecSaver = listSaver<PantallaTec, String>(
             "Ingresar" -> tarea?.let { PantallaTec.Ingresar(it) }
             "SeleccionTablero" -> tarea?.let { PantallaTec.SeleccionTablero(it) }
             "FlujoTablero" -> tarea?.let { PantallaTec.FlujoTablero(it, lista.getOrNull(2) ?: "", lista.getOrNull(3) ?: newId()) }
+            "ConsultaTablero" -> lista.getOrNull(1)?.toIntOrNull()?.let { tareaId ->
+                lista.getOrNull(2)?.toLongOrNull()?.let { tableroId -> PantallaTec.ConsultaTablero(tareaId, tableroId) }
+            }
             "Confirmacion" -> tarea?.let { PantallaTec.Confirmacion(it) }
             else -> null
         } ?: PantallaTec.Lista
@@ -158,6 +166,7 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
         is PantallaTec.Ingresar -> actual.tarea.id
         is PantallaTec.SeleccionTablero -> actual.tarea.id
         is PantallaTec.FlujoTablero -> actual.tarea.id
+        is PantallaTec.ConsultaTablero -> actual.tareaId
         is PantallaTec.Confirmacion -> actual.tarea.id
         is PantallaTec.Lista -> null
     }
@@ -168,7 +177,17 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
     var errorCargaTareas by remember { mutableStateOf("") }
     var segundosParaConsultar by remember { mutableIntStateOf(5) }
     val progresoCierre = remember { mutableStateMapOf<Int, String>() }
+    val tablerosPorTarea = remember { mutableStateMapOf<Int, List<TableroCompartido>>() }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect((pantalla as? PantallaTec.SeleccionTablero)?.tarea?.id) {
+        val tareaId = (pantalla as? PantallaTec.SeleccionTablero)?.tarea?.id ?: return@LaunchedEffect
+        while (true) {
+            runCatching { ApiService.tablerosCompartidos(tareaId) }
+                .onSuccess { tablerosPorTarea[tareaId] = it }
+            delay(5_000)
+        }
+    }
 
     LaunchedEffect(tareaIdEnFlujo) {
         // El desplazamiento se conserva al volver desde el flujo del tablero,
@@ -411,10 +430,16 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                         TableroSeleccion(
                             tarea = tarea,
                             borradores = borradores,
+                            tablerosCompartidos = tablerosPorTarea[tarea.id].orEmpty(),
                             scrollState = tableroScrollState,
                             puedeFinalizar = tarea.esCabecera(tecnico.id),
                             onSeleccionarTipo = { tipo ->
-                                val cantidad = maxOf(tarea.tablerosRealizados, borradores.size)
+                                val compartidos = tablerosPorTarea[tarea.id].orEmpty()
+                                val operationIds = compartidos.mapNotNull { it.clientOperationId }.toSet()
+                                val cantidad = maxOf(
+                                    tarea.tablerosRealizados,
+                                    compartidos.size + borradores.count { it.id !in operationIds }
+                                )
                                 if (cantidad >= 100) {
                                     errorFinalizar = "Esta tarea alcanzó el límite de 100 tableros."
                                 } else {
@@ -423,13 +448,60 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                                 }
                             },
                             onEditar = { borrador -> pantalla = PantallaTec.FlujoTablero(p.tarea, borrador.tipo, borrador.id) },
-                            onEliminar = { tablero -> TableroDraftStore.limpiar(tarea.id, tablero.tipo, tablero.id) },
+                            onVerCompartido = { tablero -> pantalla = PantallaTec.ConsultaTablero(tarea.id, tablero.id) },
+                            onEliminar = { tablero ->
+                                scope.launch {
+                                    runCatching {
+                                        var remoto = tablerosPorTarea[tarea.id].orEmpty()
+                                            .firstOrNull { it.clientOperationId == tablero.id }
+                                        if (remoto == null) {
+                                            val informePendienteEliminado = OfflineSync.eliminarInformePendiente(tarea.id, tablero.id)
+                                            val sincronizado = TableroDraftStore.estaSincronizadoServidor(
+                                                tarea.id, tecnico.id, tablero.tipo, tablero.id
+                                            )
+                                            // Si el outbox ya no tenía el informe, pudo haberse enviado
+                                            // justo antes de la eliminación. Confirma el estado remoto.
+                                            if (sincronizado || !informePendienteEliminado) {
+                                                val actuales = ApiService.tablerosCompartidos(tarea.id)
+                                                tablerosPorTarea[tarea.id] = actuales
+                                                remoto = actuales.firstOrNull { it.clientOperationId == tablero.id }
+                                            }
+                                        }
+                                        if (remoto != null) {
+                                            ApiService.eliminarTablero(tarea.id, remoto.id)
+                                            OfflineSync.eliminarInformePendiente(tarea.id, tablero.id)
+                                        }
+                                        TableroDraftStore.limpiar(tarea.id, tablero.tipo, tablero.id)
+                                        if (remoto != null) {
+                                            tablerosPorTarea[tarea.id] = tablerosPorTarea[tarea.id].orEmpty()
+                                                .filterNot { it.id == remoto.id }
+                                        }
+                                    }.onFailure { e ->
+                                        errorFinalizar = e.message ?: "No se pudo eliminar el tablero."
+                                    }
+                                }
+                            },
                             onFinalizar = {
                                 tareaFinalizarId = p.tarea.id
                                 confirmarFinalizar = true
                             },
                             onVolver = { volver() }
                         )
+                    }
+                }
+                is PantallaTec.ConsultaTablero -> {
+                    val tarea = Repositorio.tareas.firstOrNull { it.id == p.tareaId }
+                    val tablero = tablerosPorTarea[p.tareaId].orEmpty().firstOrNull { it.id == p.tableroId }
+                    if (tarea != null && tablero != null) {
+                        TableroCompartidoScreen(
+                            tareaId = p.tareaId,
+                            tablero = tablero,
+                            onVolver = { pantalla = PantallaTec.SeleccionTablero(tarea) }
+                        )
+                    } else {
+                        androidx.compose.material3.TextButton(
+                            onClick = { tarea?.let { pantalla = PantallaTec.SeleccionTablero(it) } ?: volver() }
+                        ) { androidx.compose.material3.Text("Volver") }
                     }
                 }
                 is PantallaTec.FlujoTablero -> {
@@ -444,6 +516,7 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                         TableroFlujo(
                             tipo = p.tipo,
                             tareaId = p.tarea.id,
+                            tecnico = tecnico,
                             inspectionId = p.inspectionId,
                             tareaFinalizada = p.tarea.estado.equals("FINALIZADA", ignoreCase = true)
                                 || p.tarea.estado.equals("Finalizada", ignoreCase = true),
@@ -514,7 +587,11 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                             tarea.codigo,
                             tarea.fechaInicio
                         )
-                        if (borradores.isEmpty() && tarea.tablerosRealizados == 0 && OfflineSync.informes(tareaFinalizarId).isEmpty()) {
+                        val compartidos = runCatching { ApiService.tablerosCompartidos(tareaFinalizarId) }
+                            .getOrDefault(tablerosPorTarea[tareaFinalizarId].orEmpty())
+                        val idsServidor = compartidos.mapNotNull { it.clientOperationId }.toSet()
+                        val totalTableros = compartidos.size + borradores.count { it.id !in idsServidor }
+                        if (totalTableros == 0 && tarea.tablerosRealizados == 0 && OfflineSync.informes(tareaFinalizarId).isEmpty()) {
                             errorFinalizar = "Esta tarea no tiene tableros inspeccionados. Registre al menos uno antes de finalizar."
                             return@launch
                         }
@@ -522,19 +599,19 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
                             errorFinalizar = "Hay inspecciones sin completar. Seleccione el tipo de tablero correspondiente para continuar y terminar su registro antes de cerrar la tarea."
                             return@launch
                         }
-                        if (maxOf(tarea.tablerosRealizados, borradores.size) > 100) {
+                        if (maxOf(tarea.tablerosRealizados, totalTableros) > 100) {
                             errorFinalizar = "Esta tarea supera el límite de 100 tableros. Revise los registros antes de finalizar."
                             return@launch
                         }
                         progresoCierre[tareaFinalizarId] = "Preparando el paquete local…"
                         withContext(Dispatchers.IO) {
-                            OfflineSync.finalizarDesdeTableros(tareaFinalizarId, tecnico, borradores.size)
+                            OfflineSync.finalizarDesdeTableros(tareaFinalizarId, tecnico, totalTableros)
                         }
                         val actualizada = Repositorio.tareas.firstOrNull { it.id == tareaFinalizarId } ?: tarea
                         val finalLocal = actualizada.copy(
                             estado = "En proceso",
                             sincronizacionPendiente = true,
-                            tablerosRealizados = maxOf(actualizada.tablerosRealizados, tarea.tablerosRealizados, borradores.size)
+                            tablerosRealizados = maxOf(actualizada.tablerosRealizados, tarea.tablerosRealizados, totalTableros)
                         )
                         val index = Repositorio.tareas.indexOfFirst { it.id == tareaFinalizarId }
                         if (index >= 0) Repositorio.tareas[index] = finalLocal
