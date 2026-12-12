@@ -94,6 +94,7 @@ export default function Documentos() {
   const [pantallaRevision, setPantallaRevision] = useState('');
   const [revision, setRevision] = useState(null);
   const [filasEditadas, setFilasEditadas] = useState([]);
+  const [correccionesEditadas, setCorreccionesEditadas] = useState([]);
   const [vistaPreviaUrl, setVistaPreviaUrl] = useState('');
   const [cargandoRevision, setCargandoRevision] = useState(false);
   const [guardandoRevision, setGuardandoRevision] = useState(false);
@@ -245,6 +246,7 @@ export default function Documentos() {
       const { data } = await api.get(`/documentos/tareas/${tarea.id}/revision`);
       setRevision(data);
       setFilasEditadas(data.filas || []);
+      setCorreccionesEditadas(data.correcciones || []);
       await cargarVistaPrevia(tarea.id);
       setPantallaRevision(data.informeFinalizado ? 'definitivo' : 'previa');
     } catch (err) {
@@ -267,6 +269,50 @@ export default function Documentos() {
     if (revision?.informeFinalizado || revision?.estado === 'FINALIZADO') return;
     setFilasEditadas(revision?.filas || []);
     setPantallaRevision('editor');
+  };
+
+  const abrirEditorCorrecciones = () => {
+    if (revision?.informeFinalizado || revision?.estado !== 'VALORIZACION_GUARDADA') return;
+    setCorreccionesEditadas(revision?.correcciones || []);
+    setPantallaRevision('correcciones');
+  };
+
+  const agregarCorreccion = () => {
+    if (correccionesEditadas.length >= 50) return;
+    setCorreccionesEditadas((actuales) => [...actuales, { textoBuscar: '', textoCorregido: '' }]);
+  };
+
+  const cambiarCorreccion = (indice, campo, valor) => {
+    setCorreccionesEditadas((actuales) => actuales.map((correccion, i) =>
+      i === indice ? { ...correccion, [campo]: valor } : correccion));
+  };
+
+  const guardarCorrecciones = async () => {
+    if (correccionesEditadas.some((correccion) => !correccion.textoBuscar?.trim()
+      || !correccion.textoCorregido?.trim()
+      || correccion.textoBuscar.trim() === correccion.textoCorregido.trim())) {
+      setError('Completa cada corrección con el texto actual y su versión corregida.');
+      return;
+    }
+    if (!window.confirm('¿Guardar las correcciones y actualizar la vista previa del informe?')) return;
+    setGuardandoRevision(true);
+    setError('');
+    try {
+      const { data } = await api.put(`/documentos/tareas/${tareaSeleccionada.id}/revision`, {
+        filas: filasEditadas,
+        informacionAdicional: revision?.informacionAdicional || '',
+        correcciones: correccionesEditadas,
+      });
+      setRevision(data);
+      setFilasEditadas(data.filas || []);
+      setCorreccionesEditadas(data.correcciones || []);
+      await cargarVistaPrevia(tareaSeleccionada.id);
+      setPantallaRevision('previa');
+    } catch (err) {
+      setError(mensajeError(err));
+    } finally {
+      setGuardandoRevision(false);
+    }
   };
 
   const cancelarEditor = () => {
@@ -466,12 +512,14 @@ export default function Documentos() {
       {!!pantallaRevision && (
         <div className="revision-pantalla" role="dialog" aria-modal="true" aria-label="Revisión del informe">
           <header className="revision-barra">
-            <button className="btn btn-secundario" onClick={pantallaRevision === 'editor' ? cancelarEditor : cerrarRevision}
+            <button className="btn btn-secundario" onClick={pantallaRevision === 'editor' ? cancelarEditor
+              : pantallaRevision === 'correcciones' ? () => setPantallaRevision('previa') : cerrarRevision}
               disabled={pantallaRevision === 'cargando'}>
               <ArrowLeft size={18} /> Volver
             </button>
             <div>
-              <strong>{pantallaRevision === 'editor' ? 'Valorización de servicios' : 'Vista previa del informe Word'}</strong>
+              <strong>{pantallaRevision === 'editor' ? 'Valorización de servicios'
+                : pantallaRevision === 'correcciones' ? 'Correcciones del informe' : 'Vista previa del informe Word'}</strong>
               <span>{tareaSeleccionada?.nombreRecinto} · {tareaSeleccionada?.codigo}</span>
             </div>
             <span className={`revision-estado${pantallaRevision === 'definitivo' ? ' definitivo' : ''}`}>
@@ -534,6 +582,44 @@ export default function Documentos() {
                 </button>
               </footer>
             </>
+          ) : pantallaRevision === 'correcciones' ? (
+            <>
+              <main className="revision-editor">
+                <section className="correcciones-informe">
+                  <h2>Correcciones de texto</h2>
+                  <p>Escribe el texto tal como aparece en el informe y su versión corregida. Se aplicará al generar el Word definitivo.</p>
+                  {correccionesEditadas.map((correccion, indice) => (
+                    <div className="correccion-informe-fila" key={`correccion-${indice}`}>
+                      <label>
+                        <span>Texto actual</span>
+                        <textarea value={correccion.textoBuscar} maxLength={2000} rows={2}
+                          onChange={(e) => cambiarCorreccion(indice, 'textoBuscar', e.target.value)} />
+                      </label>
+                      <label>
+                        <span>Texto corregido</span>
+                        <textarea value={correccion.textoCorregido} maxLength={2000} rows={2}
+                          onChange={(e) => cambiarCorreccion(indice, 'textoCorregido', e.target.value)} />
+                      </label>
+                      <button className="icono-btn boton-eliminar-fila" title="Quitar corrección" aria-label="Quitar corrección"
+                        onClick={() => setCorreccionesEditadas((actuales) => actuales.filter((_, i) => i !== indice))}>
+                        <Trash2 size={17} />
+                      </button>
+                    </div>
+                  ))}
+                  <button className="btn btn-secundario" onClick={agregarCorreccion} disabled={correccionesEditadas.length >= 50}>
+                    Agregar corrección
+                  </button>
+                </section>
+              </main>
+              <footer className="revision-acciones">
+                <button className="btn btn-secundario" onClick={() => setPantallaRevision('previa')} disabled={guardandoRevision}>
+                  <X size={18} /> Cancelar
+                </button>
+                <button className="btn btn-primario" onClick={guardarCorrecciones} disabled={guardandoRevision}>
+                  <Check size={18} /> {guardandoRevision ? 'Guardando…' : 'Guardar correcciones'}
+                </button>
+              </footer>
+            </>
           ) : (
             <>
               <main className="revision-vista">
@@ -547,6 +633,7 @@ export default function Documentos() {
                   <>
                     <button className="btn btn-secundario" onClick={cerrarRevision}><X size={18} /> Cancelar</button>
                     <button className="btn btn-secundario" onClick={abrirEditor}><Pencil size={18} /> Editar valorización</button>
+                    <button className="btn btn-secundario" onClick={abrirEditorCorrecciones}><Pencil size={18} /> Corregir texto</button>
                     <button className="btn btn-primario" onClick={generarInformeDefinitivo} disabled={generandoInforme}>
                       <FileCheck2 size={18} /> {generandoInforme ? 'Generando…' : 'Generar informe'}
                     </button>
