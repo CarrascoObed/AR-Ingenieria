@@ -4,6 +4,7 @@ import com.aring.dto.FilaValorizacionDto;
 import com.aring.dto.CorreccionTextoInformeDto;
 import com.aring.dto.GuardarRevisionInformeRequest;
 import com.aring.dto.RevisionInformeDto;
+import com.aring.dto.ResumenTareaInformeDto;
 import com.aring.exception.ApiException;
 import com.aring.model.EstadoTarea;
 import com.aring.model.InformeTablero;
@@ -16,6 +17,7 @@ import com.aring.repository.TareaRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -76,6 +78,47 @@ public class RevisionInformeService {
                 revision != null && revision.getEstado() == RevisionInforme.Estado.FINALIZADO, filas,
                 revision == null ? "" : texto(revision.getInformacionAdicional()),
                 revision == null ? List.of() : leerCorrecciones(revision));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ResumenTareaInformeDto> tareasPendientesDeInforme() {
+        return listarTareasInforme().stream()
+                .filter(tarea -> tarea.estadoRevision() != RevisionInforme.Estado.FINALIZADO)
+                .map(TareaInformeEstado::resumen)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ResumenTareaInformeDto> informesDefinitivos() {
+        return listarTareasInforme().stream()
+                .filter(tarea -> tarea.estadoRevision() == RevisionInforme.Estado.FINALIZADO)
+                .map(TareaInformeEstado::resumen)
+                .toList();
+    }
+
+    private List<TareaInformeEstado> listarTareasInforme() {
+        List<Tarea> tareas = tareaRepository.findAll(
+                com.aring.spec.TareaSpecifications.documentosFinalizados(null, null, null, null, null),
+                Sort.by(Sort.Direction.DESC, "fechaFin").and(Sort.by(Sort.Direction.DESC, "id")));
+        if (tareas.isEmpty()) return List.of();
+
+        Map<Long, RevisionInforme.Estado> estados = revisionRepository.findAllByTarea_IdIn(
+                        tareas.stream().map(Tarea::getId).toList()).stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        revision -> revision.getTarea().getId(), RevisionInforme::getEstado));
+
+        return tareas.stream().map(tarea -> {
+            String nombreTecnico = tarea.getTecnicoCabecera() == null ? "Sin técnico asignado"
+                    : tarea.getTecnicoCabecera().getNombre() + " " + tarea.getTecnicoCabecera().getApellido();
+            ResumenTareaInformeDto resumen = new ResumenTareaInformeDto(tarea.getId(), tarea.getCodigo(),
+                    tarea.getTipo() == null ? "No especificado" : tarea.getTipo().getEtiqueta(),
+                    tarea.getDireccion(), tarea.getNombreRecinto(), nombreTecnico,
+                    tarea.getFechaInicio(), tarea.getFechaFin());
+            return new TareaInformeEstado(resumen, estados.get(tarea.getId()));
+        }).toList();
+    }
+
+    private record TareaInformeEstado(ResumenTareaInformeDto resumen, RevisionInforme.Estado estadoRevision) {
     }
 
     @Transactional

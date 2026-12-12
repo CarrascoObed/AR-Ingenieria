@@ -4,6 +4,7 @@ import com.aring.service.DocumentoService;
 import com.aring.service.RevisionInformeService;
 import com.aring.dto.GuardarRevisionInformeRequest;
 import com.aring.dto.RevisionInformeDto;
+import com.aring.dto.ResumenTareaInformeDto;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.HttpHeaders;
@@ -52,6 +53,18 @@ public class DocumentoController {
     @GetMapping("/edificios/sugerencias")
     public List<String> sugerenciasEdificios(@RequestParam("q") String consulta) {
         return documentoService.sugerirEdificios(consulta);
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @GetMapping("/informes/pendientes")
+    public List<ResumenTareaInformeDto> informesPendientes() {
+        return revisionInformeService.tareasPendientesDeInforme();
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @GetMapping("/informes/definitivos")
+    public List<ResumenTareaInformeDto> informesDefinitivos() {
+        return revisionInformeService.informesDefinitivos();
     }
 
     @GetMapping("/edificios/tareas")
