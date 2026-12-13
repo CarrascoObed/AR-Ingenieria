@@ -16,13 +16,14 @@ function Layout({ base = '/', mostrarMenu = true }) {
   const location = useLocation();
   const contenidoAmplio = /\/(clientes|tecnicos|tareas|documentos)(?:\/.*)?$/.test(location.pathname);
   const pantallaRevision = /\/(?:admin\/)?documentos\/\d+\/(?:valorizacion|informe|word)$/.test(location.pathname);
+  const revisionMaximizada = /\/(?:admin\/)?documentos\/\d+\/(?:valorizacion|word)$/.test(location.pathname);
 
   return (
     <>
-      <TopBar />
-      <div className={`layout${pantallaRevision ? ' layout-revision' : ''}`}>
+      {!revisionMaximizada && <TopBar />}
+      <div className={`layout${pantallaRevision ? ' layout-revision' : ''}${revisionMaximizada ? ' layout-revision-maximizada' : ''}`}>
         {mostrarMenu && !pantallaRevision && <Sidebar base={base} />}
-        <main className={`contenido${contenidoAmplio ? ' contenido-ancho' : ''}${pantallaRevision ? ' contenido-revision' : ''}`}>
+        <main className={`contenido${contenidoAmplio ? ' contenido-ancho' : ''}${pantallaRevision ? ' contenido-revision' : ''}${revisionMaximizada ? ' contenido-revision-maximizada' : ''}`}>
           <Outlet />
         </main>
       </div>
