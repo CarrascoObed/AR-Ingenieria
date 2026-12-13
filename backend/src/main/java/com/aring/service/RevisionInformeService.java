@@ -308,13 +308,23 @@ public class RevisionInformeService {
 
     @Transactional
     public void regenerarBorradorWord(Long tareaId) {
+        regenerarBorradorWord(tareaId, false);
+    }
+
+    @Transactional
+    public void regenerarBorradorWord(Long tareaId, boolean descartarEdicionActiva) {
         Tarea tarea = buscarTarea(tareaId);
         RevisionInforme revision = revisionRepository.findByTareaIdForUpdate(tareaId)
                 .orElseThrow(() -> new ApiException("Guarda primero la valorización.", HttpStatus.CONFLICT));
         exigirEditable(revision);
         if (revision.getWordEdicionId() != null) {
-            throw new ApiException("Cancela o guarda la edición Word abierta antes de actualizar el informe.",
-                    HttpStatus.CONFLICT);
+            if (!descartarEdicionActiva) {
+                throw new ApiException("Cancela o guarda la edición Word abierta antes de actualizar el informe.",
+                        HttpStatus.CONFLICT);
+            }
+            String rutaEdicion = revision.getWordEdicionRuta();
+            limpiarSesionEdicion(revision);
+            borrarArchivoRuta(rutaEdicion);
         }
         revision.setWordBorradorRuta(guardarBorradorWord(tarea, generarWordActual(tareaId, revision)));
         revision.setWordValorizacionVersion(revision.getValorizacionVersion());

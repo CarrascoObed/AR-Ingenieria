@@ -234,8 +234,9 @@ public class DocumentoController {
 
     @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
     @PostMapping("/tareas/{tareaId}/revision/word/actualizar")
-    public ResponseEntity<Void> actualizarBorradorWord(@PathVariable Long tareaId) {
-        revisionInformeService.regenerarBorradorWord(tareaId);
+    public ResponseEntity<Void> actualizarBorradorWord(@PathVariable Long tareaId,
+            @RequestParam(defaultValue = "false") boolean descartarEdicionActiva) {
+        revisionInformeService.regenerarBorradorWord(tareaId, descartarEdicionActiva);
         return ResponseEntity.noContent().build();
     }
 

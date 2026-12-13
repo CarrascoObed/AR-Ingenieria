@@ -239,7 +239,20 @@ export default function RevisionWord({ tareaId }) {
     setActualizando(true);
     setError('');
     try {
-      await api.post(`${rutaApi}/actualizar`);
+      try {
+        await api.post(`${rutaApi}/actualizar`);
+      } catch (e) {
+        const mensaje = e?.response?.data?.mensaje || '';
+        if (e?.response?.status !== 409 || !mensaje.includes('edición Word abierta')) throw e;
+        const descartar = window.confirm(
+          'Quedó una sesión de Word abierta. Para regenerar el informe hay que cerrar esa sesión y descartar cualquier cambio sin guardar que tenga. ¿Continuar?'
+        );
+        if (!descartar) {
+          setError('Cierra o guarda la sesión Word abierta y vuelve a actualizar el informe.');
+          return;
+        }
+        await api.post(`${rutaApi}/actualizar`, null, { params: { descartarEdicionActiva: true } });
+      }
       await cargarDocumento();
     } catch (e) {
       setError(mensajeError(e));
