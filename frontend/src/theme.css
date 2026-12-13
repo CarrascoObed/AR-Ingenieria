@@ -64,7 +64,15 @@ input, select, textarea {
 }
 
 .layout-revision { height: calc(100dvh - 60px); min-height: 0; align-items: stretch; }
-.layout-revision-maximizada { height: 100dvh; min-height: 0; }
+.layout-revision-maximizada {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
 .contenido-revision { display: flex; min-height: 0; max-width: none; margin: 0; padding: 0; overflow: hidden; }
 .contenido-revision-maximizada { position: relative; width: 100%; }
 .contenido-revision .revision-pestana { width: 100%; height: 100%; min-height: 0; flex: 1; border-radius: 0; }
