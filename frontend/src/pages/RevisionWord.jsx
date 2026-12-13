@@ -33,6 +33,7 @@ export default function RevisionWord({ tareaId }) {
   const [revision, setRevision] = useState(null);
   const [editando, setEditando] = useState(false);
   const [editorListo, setEditorListo] = useState(false);
+  const [editorError, setEditorError] = useState('');
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(true);
@@ -76,6 +77,7 @@ export default function RevisionWord({ tareaId }) {
     setConfig(data);
     setDirty(false);
     setEditorListo(false);
+    setEditorError('');
     setEditando(true);
     return data;
   }, [rutaApi]);
@@ -115,17 +117,36 @@ export default function RevisionWord({ tareaId }) {
   useEffect(() => {
     if (!editando || !config || config.wordDesactualizado || !hostRef.current) return undefined;
     let activo = true;
+    const temporizadorCarga = window.setTimeout(() => {
+      if (!activo) return;
+      const detalle = 'ONLYOFFICE no confirmó la carga del documento después de 45 segundos. Revisa la conexión del editor y los registros del servidor documental.';
+      setEditorError(detalle);
+      setError(detalle);
+    }, 45000);
     cargarApiOffice().then(() => {
       if (!activo || !hostRef.current) return;
       editorRef.current = new window.DocsAPI.DocEditor(hostRef.current, {
         ...config,
         events: {
           onDocumentStateChange: (event) => setDirty(Boolean(event.data)),
-          onDocumentReady: () => setEditorListo(true),
-          onError: (event) => setError(`El editor Word informó un error (${event.data?.errorCode ?? 'desconocido'}).`),
+          onDocumentReady: () => {
+            window.clearTimeout(temporizadorCarga);
+            setEditorError('');
+            setError('');
+            setEditorListo(true);
+          },
+          onError: (event) => {
+            window.clearTimeout(temporizadorCarga);
+            const codigo = event.data?.errorCode ?? 'desconocido';
+            const detalle = event.data?.errorDescription;
+            setEditorError(`ONLYOFFICE no pudo abrir el documento (código ${codigo})${detalle ? `: ${detalle}` : '.'}`);
+            setError(`El editor Word informó un error (${codigo})${detalle ? `: ${detalle}` : '.'}`);
+          },
         },
       });
     }).catch(() => {
+      window.clearTimeout(temporizadorCarga);
+      setEditorError('No se pudo cargar la API de ONLYOFFICE. Comprueba que el servidor documental esté activo y accesible.');
       setError('No se pudo conectar con el editor Word. Comprueba que ONLYOFFICE esté activo.');
       if (config.editSessionId) {
         api.delete(`${rutaApi}/edicion`, { params: { sesion: config.editSessionId } }).catch(() => {});
@@ -136,6 +157,7 @@ export default function RevisionWord({ tareaId }) {
     });
     return () => {
       activo = false;
+      window.clearTimeout(temporizadorCarga);
       editorRef.current?.destroyEditor?.();
       editorRef.current = null;
     };
@@ -241,7 +263,7 @@ export default function RevisionWord({ tareaId }) {
       <span aria-hidden="true"/>
       <div><strong>{editando ? 'Informe Word' : 'Vista previa del informe Word'}</strong><span>Tarea {tareaId}</span></div>
       <span className={`revision-estado${dirty ? ' revision-sin-guardar' : ''}`}>
-        {editando ? dirty ? 'Cambios sin guardar' : editorListo ? 'Listo para editar' : 'Cargando Word…' : revision?.informeFinalizado ? 'Informe definitivo' : 'Borrador Word'}
+        {editando ? dirty ? 'Cambios sin guardar' : editorError ? 'Error al cargar Word' : editorListo ? 'Listo para editar' : 'Cargando Word…' : revision?.informeFinalizado ? 'Informe definitivo' : 'Borrador Word'}
       </span>
     </header>
     {error && <div className="error-banner" role="alert">{error}</div>}
@@ -253,7 +275,7 @@ export default function RevisionWord({ tareaId }) {
             <button className="btn btn-primario" disabled={actualizando} onClick={actualizarDesdeValorizacion}><RefreshCw size={17}/>{actualizando ? 'Actualizando…' : 'Actualizar Word desde valorización'}</button>
           </section>
           : <div className="revision-editor-word" ref={hostRef}>
-            {!editorListo && <div className="revision-editor-cargando">Cargando Word…</div>}
+            {!editorListo && !editorError && <div className="revision-editor-cargando">Cargando Word…</div>}
           </div>}
       </>
     ) : (
@@ -271,6 +293,8 @@ export default function RevisionWord({ tareaId }) {
         <button className="btn btn-primario" onClick={descargarDefinitivo}><Download size={17}/> Descargar Word definitivo</button>
       ) : revision?.wordDesactualizado ? (
         <button className="btn btn-accion-editar" disabled={actualizando || guardando} onClick={actualizarDesdeValorizacion}><RefreshCw size={17}/>{actualizando ? 'Actualizando…' : 'Actualizar Word'}</button>
+      ) : editorError ? (
+        <button className="btn btn-accion-editar" disabled={dirty || guardando} onClick={() => window.location.reload()}><RefreshCw size={17}/> Reintentar carga</button>
       ) : editando ? (
         <button className="btn btn-accion-editar" disabled={!editorListo || guardando} onClick={iniciarEdicion} title="El Word ya está abierto; este botón te lleva al documento."><Pencil size={17}/> Editar Word</button>
       ) : (
