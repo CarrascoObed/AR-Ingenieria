@@ -215,20 +215,16 @@ export default function Documentos() {
     return `${tarea.codigo}-${edificio}-${fechaArchivo}${extension}`;
   };
 
-  const abrirRevisionEnPestanas = (tarea) => {
+  const abrirRevision = (tarea, vista) => {
     const prefijo = location.pathname.startsWith('/admin/') ? '/admin/documentos' : '/documentos';
-    const rutaValorizacion = `${prefijo}/${tarea.id}/valorizacion`;
-    const rutaWord = `${prefijo}/${tarea.id}/word`;
-    // Ambos open deben ocurrir directamente en el gesto del usuario para
-    // que el navegador permita las dos pestañas nuevas.
-    const pestanaWord = window.open(rutaWord, '_blank');
-    const pestanaValorizacion = window.open(rutaValorizacion, '_blank');
-    if (pestanaWord) pestanaWord.opener = null;
-    if (pestanaValorizacion) pestanaValorizacion.opener = null;
-    setPestanasBloqueadas(pestanaWord && pestanaValorizacion ? null : {
-      rutaWord: pestanaWord ? null : rutaWord,
-      rutaValorizacion: pestanaValorizacion ? null : rutaValorizacion,
-    });
+    const ruta = `${prefijo}/${tarea.id}/${vista}`;
+    const pestana = window.open(ruta, '_blank');
+    if (pestana) {
+      pestana.opener = null;
+      setPestanasBloqueadas(null);
+    } else {
+      setPestanasBloqueadas({ ruta, vista });
+    }
   };
 
   const rutaRevision = location.pathname.match(/\/documentos\/(\d+)\/(valorizacion|informe|word)$/);
@@ -243,9 +239,8 @@ export default function Documentos() {
 
       {error && <div className="error-banner">{error}</div>}
       {pestanasBloqueadas && <div className="error-banner" role="alert">
-        El navegador bloqueó una o más pestañas. Permite ventanas emergentes para este sitio y abre la pantalla pendiente:
-        {pestanasBloqueadas.rutaWord && <> <a href={pestanasBloqueadas.rutaWord} target="_blank" rel="noreferrer">Abrir Word</a></>}
-        {pestanasBloqueadas.rutaValorizacion && <> <a href={pestanasBloqueadas.rutaValorizacion} target="_blank" rel="noreferrer">Abrir valorización</a></>}
+        El navegador bloqueó la pestaña. Permite ventanas emergentes para este sitio o
+        <a href={pestanasBloqueadas.ruta} target="_blank" rel="noreferrer"> abre {pestanasBloqueadas.vista === 'word' ? 'el Word' : 'la valorización'}</a>.
       </div>}
 
       <section className="tarjeta-documento">
@@ -296,8 +291,11 @@ export default function Documentos() {
                   <td>{fechaTarea(tarea.fechaInicio)}</td><td>{fechaTarea(tarea.fechaFin)}</td>
                   <td>{tarea.tieneTableros ? (
                     <div className="acciones-informe-pendiente">
-                      <button className="btn btn-primario boton-revisar-informe" onClick={() => abrirRevisionEnPestanas(tarea)}>
-                        <Pencil size={15} /> Revisar
+                      <button className="btn btn-primario boton-revisar-informe" onClick={() => abrirRevision(tarea, 'valorizacion')}>
+                        <Pencil size={15} /> Revisar valorización
+                      </button>
+                      <button className="btn btn-secundario boton-revisar-informe" onClick={() => abrirRevision(tarea, 'word')}>
+                        <FileText size={15} /> Revisar Word
                       </button>
                     </div>
                   ) : <span title="La tarea terminó, pero todavía no hay tableros recibidos en el servidor.">
