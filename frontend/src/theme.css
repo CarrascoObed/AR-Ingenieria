@@ -63,6 +63,10 @@ input, select, textarea {
   min-height: calc(100vh - 60px);
 }
 
+.layout-revision { min-height: calc(100vh - 60px); }
+.contenido-revision { max-width: none; padding: 0; }
+.contenido-revision .revision-pestana { min-height: calc(100vh - 60px); border-radius: 0; }
+
 .contenido {
   flex: 1;
   max-width: 1000px;

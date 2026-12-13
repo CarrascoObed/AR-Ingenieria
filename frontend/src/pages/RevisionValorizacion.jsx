@@ -16,12 +16,8 @@ export default function RevisionValorizacion({ tareaId }) {
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [finalizando, setFinalizando] = useState(false);
-  const [popupBloqueado, setPopupBloqueado] = useState(false);
 
   useEffect(() => {
-    const key = `aring-word-popup-blocked-${tareaId}`;
-    setPopupBloqueado(sessionStorage.getItem(key) === '1');
-    sessionStorage.removeItem(key);
     api.get(`/documentos/tareas/${tareaId}/revision`).then(({ data }) => {
       setRevision(data); setFilas(data.filas || []); setComentarios(data.informacionAdicional || '');
     }).catch((e) => setError(mensajeError(e)));
@@ -53,17 +49,11 @@ export default function RevisionValorizacion({ tareaId }) {
     } catch (e) { setError(mensajeError(e)); } finally { setFinalizando(false); }
   };
 
-  const abrirWord = () => {
-    const prefijo = location.pathname.startsWith('/admin/') ? '/admin/documentos' : '/documentos';
-    const pestana = window.open(`${prefijo}/${tareaId}/word`, '_blank');
-    if (pestana) { pestana.opener = null; setPopupBloqueado(false); }
-    else setPopupBloqueado(true);
-  };
+  const cerrar = () => navigate(location.pathname.startsWith('/admin/') ? '/admin/documentos' : '/documentos', { replace: true });
 
   if (revision?.informeFinalizado) return <div className="tarjeta-documento"><h2>Informe definitivo generado</h2><p>La valorización quedó cerrada y ya no admite cambios.</p><button className="btn btn-primario" onClick={async () => { try { const { data } = await api.get(`/documentos/tareas/${tareaId}/informe-final.docx`, { responseType: 'blob' }); const url=URL.createObjectURL(data); const link=document.createElement('a'); link.href=url; link.download=`informe-${tareaId}.docx`; link.click(); URL.revokeObjectURL(url); } catch (e) { setError(mensajeError(e)); } }}><FileCheck2 size={17}/> Descargar Word definitivo</button>{error && <div className="error-banner">{error}</div>}</div>;
   return <div className="revision-pestana">
-    <header className="revision-barra"><button className="btn btn-secundario" onClick={() => navigate(-1)}><X size={17}/> Cerrar</button><div><strong>Valorización de servicios</strong><span>Tarea {tareaId}</span></div><span className="revision-estado">Borrador independiente</span></header>
-    {popupBloqueado && <div className="error-banner" role="alert">El navegador bloqueó la pestaña Word. Permite ventanas emergentes para este sitio y pulsa <button className="btn btn-secundario" onClick={abrirWord}>Abrir Word</button>.</div>}
+    <header className="revision-barra"><button className="btn btn-secundario" onClick={cerrar}><X size={17}/> Cerrar</button><div><strong>Valorización de servicios</strong><span>Tarea {tareaId}</span></div><span className="revision-estado">Borrador independiente</span></header>
     {error && <div className="error-banner">{error}</div>}
     {!revision ? <p>Cargando valorización…</p> : <main className="revision-editor"><div className="valorizacion-hoja">
       <h2>Rendición de servicios</h2><div className="valorizacion-scroll"><table className="tabla-valorizacion"><thead><tr><th>Piso</th><th>Ubicación</th><th>Descripción</th><th>Tipo tablero</th><th>Tamaño</th><th>Observaciones</th><th>Criticidad</th><th>Valor reparación</th><th/></tr></thead><tbody>

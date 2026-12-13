@@ -15,13 +15,14 @@ import SuperPanel from './pages/SuperPanel';
 function Layout({ base = '/', mostrarMenu = true }) {
   const location = useLocation();
   const contenidoAmplio = /\/(clientes|tecnicos|tareas|documentos)(?:\/.*)?$/.test(location.pathname);
+  const pantallaRevision = /\/(?:admin\/)?documentos\/\d+\/(?:valorizacion|informe|word)$/.test(location.pathname);
 
   return (
     <>
       <TopBar />
-      <div className="layout">
-        {mostrarMenu && <Sidebar base={base} />}
-        <main className={`contenido${contenidoAmplio ? ' contenido-ancho' : ''}`}>
+      <div className={`layout${pantallaRevision ? ' layout-revision' : ''}`}>
+        {mostrarMenu && !pantallaRevision && <Sidebar base={base} />}
+        <main className={`contenido${contenidoAmplio ? ' contenido-ancho' : ''}${pantallaRevision ? ' contenido-revision' : ''}`}>
           <Outlet />
         </main>
       </div>

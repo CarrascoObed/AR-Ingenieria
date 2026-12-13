@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Download, FileCheck2, RefreshCw } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { api, mensajeError } from '../api/client';
 
 function cargarApiOffice() {
@@ -14,6 +14,7 @@ function cargarApiOffice() {
 }
 
 export default function RevisionWord({ tareaId, modo }) {
+  const location = useLocation();
   const navigate = useNavigate();
   const editorRef = useRef(null);
   const hostRef = useRef(null);
@@ -24,6 +25,7 @@ export default function RevisionWord({ tareaId, modo }) {
   const [cargando, setCargando] = useState(true);
   const [actualizando, setActualizando] = useState(false);
   const esEdicion = modo === 'word';
+  const cerrar = () => navigate(location.pathname.startsWith('/admin/') ? '/admin/documentos' : '/documentos', { replace: true });
 
   const cargarPdf = async () => {
     const { data } = await api.get(`/documentos/tareas/${tareaId}/revision/vista-previa.pdf`, { responseType: 'blob' });
@@ -86,7 +88,7 @@ export default function RevisionWord({ tareaId, modo }) {
   };
 
   return <div className="revision-pestana revision-word-pestana">
-    <header className="revision-barra"><button className="btn btn-secundario" onClick={() => { if (!dirty || window.confirm('Hay cambios Word sin sincronizar. ¿Cerrar esta pestaña?')) navigate(-1); }}><ArrowLeft size={17}/> Volver</button><div><strong>{esEdicion ? 'Editar Word' : 'Vista previa del informe Word'}</strong><span>Tarea {tareaId} · Guardado independiente</span></div><span className={`revision-estado${dirty?' revision-sin-guardar':''}`}>{dirty?'Cambios pendientes de sincronizar':'Borrador Word'}</span></header>
+    <header className="revision-barra"><button className="btn btn-secundario" onClick={() => { if (!dirty || window.confirm('Hay cambios Word sin sincronizar. ¿Cerrar esta pantalla?')) cerrar(); }}><ArrowLeft size={17}/> Volver</button><div><strong>{esEdicion ? 'Editar Word' : 'Vista previa del informe Word'}</strong><span>Tarea {tareaId} · Guardado independiente</span></div><span className={`revision-estado${dirty?' revision-sin-guardar':''}`}>{dirty?'Cambios pendientes de sincronizar':'Borrador Word'}</span></header>
     {error && <div className="error-banner">{error}</div>}
     {cargando ? <p className="revision-cargando">Cargando documento…</p> : esEdicion ? (
       config?.wordDesactualizado ? <section className="tarjeta-documento revision-alerta-stale"><h2>El Word requiere actualización</h2><p>La valorización se modificó después de crear este borrador. Actualiza el Word para incluir los últimos datos. Esta acción reemplazará las ediciones previas del Word.</p><button className="btn btn-primario" disabled={actualizando} onClick={regenerar}><RefreshCw size={17}/>{actualizando?'Actualizando…':'Actualizar Word desde valorización'}</button></section>

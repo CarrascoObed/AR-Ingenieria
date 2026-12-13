@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Download, FileCheck2, FileSpreadsheet, FileText, History, Pencil, Search } from 'lucide-react';
 import { api, mensajeError, mensajeErrorBlob } from '../api/client';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import RevisionValorizacion from './RevisionValorizacion';
 import RevisionWord from './RevisionWord';
 
@@ -80,7 +80,6 @@ function FiltroTexto({ ariaLabel, ...props }) {
 
 export default function Documentos() {
   const location = useLocation();
-  const navigate = useNavigate();
   const [filtroHistorial, setFiltroHistorial] = useState({
     fechaDesde: '',
     fechaHasta: '',
@@ -93,6 +92,7 @@ export default function Documentos() {
   const [mostrarDefinitivos, setMostrarDefinitivos] = useState(true);
   const [cargandoTareas, setCargandoTareas] = useState(false);
   const [error, setError] = useState('');
+  const [pestanasBloqueadas, setPestanasBloqueadas] = useState(null);
   const [descargando, setDescargando] = useState('');
   const [progresoDescarga, setProgresoDescarga] = useState(null);
   const cargandoListasRef = useRef(false);
@@ -219,14 +219,16 @@ export default function Documentos() {
     const prefijo = location.pathname.startsWith('/admin/') ? '/admin/documentos' : '/documentos';
     const rutaValorizacion = `${prefijo}/${tarea.id}/valorizacion`;
     const rutaWord = `${prefijo}/${tarea.id}/word`;
+    // Ambos open deben ocurrir directamente en el gesto del usuario para
+    // que el navegador permita las dos pestañas nuevas.
     const pestanaWord = window.open(rutaWord, '_blank');
-    if (pestanaWord) {
-      pestanaWord.opener = null;
-      sessionStorage.removeItem(`aring-word-popup-blocked-${tarea.id}`);
-    } else {
-      sessionStorage.setItem(`aring-word-popup-blocked-${tarea.id}`, '1');
-    }
-    navigate(rutaValorizacion);
+    const pestanaValorizacion = window.open(rutaValorizacion, '_blank');
+    if (pestanaWord) pestanaWord.opener = null;
+    if (pestanaValorizacion) pestanaValorizacion.opener = null;
+    setPestanasBloqueadas(pestanaWord && pestanaValorizacion ? null : {
+      rutaWord: pestanaWord ? null : rutaWord,
+      rutaValorizacion: pestanaValorizacion ? null : rutaValorizacion,
+    });
   };
 
   const rutaRevision = location.pathname.match(/\/documentos\/(\d+)\/(valorizacion|informe|word)$/);
@@ -240,6 +242,11 @@ export default function Documentos() {
       <p className="subtitulo-pagina">Busca tareas finalizadas, revisa su valorización y aprueba el informe.</p>
 
       {error && <div className="error-banner">{error}</div>}
+      {pestanasBloqueadas && <div className="error-banner" role="alert">
+        El navegador bloqueó una o más pestañas. Permite ventanas emergentes para este sitio y abre la pantalla pendiente:
+        {pestanasBloqueadas.rutaWord && <> <a href={pestanasBloqueadas.rutaWord} target="_blank" rel="noreferrer">Abrir Word</a></>}
+        {pestanasBloqueadas.rutaValorizacion && <> <a href={pestanasBloqueadas.rutaValorizacion} target="_blank" rel="noreferrer">Abrir valorización</a></>}
+      </div>}
 
       <section className="tarjeta-documento">
         <h3>
