@@ -85,6 +85,45 @@ input, select, textarea {
   margin-top: 0;
 }
 
+.revision-vista-completa {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  width: 100vw;
+  height: 100dvh;
+  min-height: 0;
+  border-radius: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #252525;
+}
+.contenido-revision-maximizada .revision-vista-completa { padding: 0; }
+.revision-vista-completa .revision-pdf-vista {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  padding: 0;
+}
+.revision-vista-completa .revision-pdf-vista iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.revision-vista-completa .revision-vista-cerrar {
+  position: fixed;
+  z-index: 1302;
+  top: 12px;
+  right: 14px;
+  min-height: 34px;
+  padding: 5px 11px;
+  border-color: rgba(255, 255, 255, .65);
+  color: #fff;
+  background: rgba(35, 35, 35, .82);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .3);
+}
+.revision-vista-completa .revision-vista-cerrar:hover { background: rgba(15, 15, 15, .94); }
+
 .contenido {
   flex: 1;
   max-width: 1000px;

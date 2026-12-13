@@ -15,8 +15,8 @@ import SuperPanel from './pages/SuperPanel';
 function Layout({ base = '/', mostrarMenu = true }) {
   const location = useLocation();
   const contenidoAmplio = /\/(clientes|tecnicos|tareas|documentos)(?:\/.*)?$/.test(location.pathname);
-  const pantallaRevision = /\/(?:admin\/)?documentos\/\d+\/(?:valorizacion|informe|word)$/.test(location.pathname);
-  const revisionMaximizada = /\/(?:admin\/)?documentos\/\d+\/(?:valorizacion|word)$/.test(location.pathname);
+  const pantallaRevision = /\/(?:admin\/)?documentos\/\d+\/(?:valorizacion|informe|word|vista)$/.test(location.pathname);
+  const revisionMaximizada = /\/(?:admin\/)?documentos\/\d+\/(?:valorizacion|word|vista)$/.test(location.pathname);
 
   return (
     <>

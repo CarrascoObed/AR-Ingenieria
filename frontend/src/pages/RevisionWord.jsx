@@ -284,14 +284,14 @@ export default function RevisionWord({ tareaId, modo = 'informe' }) {
     }
   };
 
-  return <div className="revision-pestana revision-word-pestana">
-    <header className="revision-barra">
+  return <div className={`revision-pestana revision-word-pestana${soloLectura ? ' revision-vista-completa' : ''}`}>
+    {!soloLectura && <header className="revision-barra">
       <span aria-hidden="true"/>
       <div><strong>{soloLectura ? 'Vista del informe' : editando ? 'Informe Word' : 'Vista previa del informe Word'}</strong><span>Tarea {tareaId}</span></div>
       <span className={`revision-estado${dirty ? ' revision-sin-guardar' : ''}`}>
         {editando ? dirty ? 'Cambios sin guardar' : editorError ? 'Error al cargar Word' : editorListo ? 'Listo para editar' : 'Cargando Word…' : revision?.informeFinalizado ? 'Informe definitivo' : 'Borrador Word'}
       </span>
-    </header>
+    </header>}
     {error && <div className="error-banner" role="alert">{error}</div>}
     {!soloLectura && !editando && revision?.wordDesactualizado && <div className="revision-alerta-stale" role="status">
       El borrador guardado fue creado con una versión anterior del informe o de la valorización. Pulsa <strong>Actualizar Word</strong> para regenerarlo.
@@ -308,12 +308,12 @@ export default function RevisionWord({ tareaId, modo = 'informe' }) {
           </div>}
       </>
     ) : (
-      <main className="revision-vista revision-pdf-vista">{pdfUrl && <iframe title="Vista previa del informe Word" src={pdfUrl} />}</main>
+      <main className="revision-vista revision-pdf-vista">{pdfUrl && <iframe title="Vista previa del informe Word" src={soloLectura ? `${pdfUrl}#zoom=page-width` : pdfUrl} />}</main>
     )}
-    <footer className="revision-acciones revision-word-acciones">
-      {soloLectura ? (
-        <button className="btn btn-accion-cerrar" disabled={cargando} onClick={cerrarPestana}><X size={17}/> Cerrar</button>
-      ) : <>
+    {soloLectura ? (
+        <button className="btn btn-accion-cerrar revision-vista-cerrar" disabled={cargando} onClick={cerrarPestana}><X size={17}/> Cerrar</button>
+    ) : (
+      <footer className="revision-acciones revision-word-acciones">
         {revision?.informeFinalizado ? (
           <button className="btn btn-accion-guardar" disabled><Check size={17}/> Edición cerrada</button>
         ) : (
@@ -332,7 +332,7 @@ export default function RevisionWord({ tareaId, modo = 'informe' }) {
         )}
         <button className="btn btn-accion-cerrar" disabled={dirty || guardando || actualizando} onClick={cerrarPestana}
           title={dirty ? 'Guarda o cancela los cambios antes de cerrar.' : undefined}><X size={17}/> Cerrar</button>
-      </>}
-    </footer>
+      </footer>
+    )}
   </div>;
 }
