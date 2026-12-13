@@ -54,6 +54,18 @@ public class RevisionInforme {
     @Column(name = "word_borrador_ruta", length = 1000)
     private String wordBorradorRuta;
 
+    @Column(name = "word_edicion_ruta", length = 1000)
+    private String wordEdicionRuta;
+
+    @Column(name = "word_edicion_id", length = 36)
+    private String wordEdicionId;
+
+    @Column(name = "word_edicion_clave", length = 128)
+    private String wordEdicionClave;
+
+    @Column(name = "word_edicion_version")
+    private Long wordEdicionVersion = 0L;
+
     @Column(name = "valorizacion_version")
     private long valorizacionVersion = 0;
 

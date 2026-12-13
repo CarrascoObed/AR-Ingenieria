@@ -95,14 +95,29 @@ public class RevisionInformeService {
             byte[] docx = generarWordActual(tareaId, revision);
             revision.setWordBorradorRuta(guardarBorradorWord(tarea, docx));
             revision.setWordValorizacionVersion(revision.getValorizacionVersion());
-            revisionRepository.save(revision);
         }
+        if (revision.getWordValorizacionVersion() != revision.getValorizacionVersion()) {
+            return Map.of("wordDesactualizado", true,
+                    "versionValorizacion", revision.getValorizacionVersion());
+        }
+
+        borrarArchivoRuta(revision.getWordEdicionRuta());
+        String sesionEdicion = UUID.randomUUID().toString();
+        String claveDocumento = "aring-" + tareaId + "-" + sesionEdicion;
+        String rutaEdicion = guardarWordEdicion(tareaId, sesionEdicion,
+                leerBorradorWord(revision.getWordBorradorRuta()));
+        revision.setWordEdicionId(sesionEdicion);
+        revision.setWordEdicionClave(claveDocumento);
+        revision.setWordEdicionRuta(rutaEdicion);
+        revision.setWordEdicionVersion(0L);
+        revisionRepository.saveAndFlush(revision);
+
         long version = revision.getValorizacionVersion();
-        String tokenArchivo = tokenEditor(tareaId, version, "word-file");
-        String tokenCallback = tokenEditor(tareaId, version, "word-callback");
+        String tokenArchivo = tokenEditor(tareaId, version, "word-edit-file", sesionEdicion);
+        String tokenCallback = tokenEditor(tareaId, version, "word-edit-callback", sesionEdicion);
         Map<String, Object> documento = new LinkedHashMap<>();
         documento.put("fileType", "docx");
-        documento.put("key", "aring-" + tareaId + "-v" + version + "-" + revision.getActualizadoEn().toEpochMilli());
+        documento.put("key", claveDocumento);
         documento.put("title", nombreArchivoWord(tarea));
         documento.put("url", urlBaseApi + "/tareas/" + tareaId + "/revision/word/archivo?token=" + tokenArchivo);
         Map<String, Object> editor = new LinkedHashMap<>();
@@ -111,7 +126,7 @@ public class RevisionInformeService {
         editor.put("region", "es-CL");
         editor.put("callbackUrl", urlBaseApi + "/tareas/" + tareaId + "/revision/word/callback?token=" + tokenCallback);
         editor.put("user", Map.of("id", "admin", "name", "Administrador"));
-        editor.put("customization", Map.of("forcesave", true, "autosave", true, "compactHeader", false));
+        editor.put("customization", Map.of("forcesave", false, "autosave", true, "compactHeader", false));
         Map<String, Object> config = new LinkedHashMap<>();
         config.put("documentType", "word");
         config.put("document", documento);
@@ -120,42 +135,37 @@ public class RevisionInformeService {
         config.put("width", "100%");
         config.put("token", firmarConfiguracionOffice(config));
         config.put("versionValorizacion", version);
-        config.put("wordDesactualizado", revision.getWordValorizacionVersion() != version);
+        config.put("wordDesactualizado", false);
+        config.put("editSessionId", sesionEdicion);
+        config.put("editVersion", revision.getWordEdicionVersion());
         return config;
     }
 
     @Transactional(readOnly = true)
     public byte[] archivoBorradorWord(Long tareaId, String token) {
-        validarTokenEditor(token, tareaId, "word-file");
+        Claims claims = validarTokenEditor(token, tareaId, "word-edit-file");
         RevisionInforme revision = revisionRepository.findByTareaId(tareaId)
                 .orElseThrow(() -> new ApiException("No existe un Word en edición.", HttpStatus.NOT_FOUND));
-        if (revision.getWordBorradorRuta() == null) throw new ApiException("No existe un Word en edición.", HttpStatus.NOT_FOUND);
-        return leerBorradorWord(revision.getWordBorradorRuta());
-    }
-
-    @Transactional(readOnly = true)
-    public byte[] descargarBorradorWord(Long tareaId) {
-        RevisionInforme revision = revisionRepository.findByTareaId(tareaId)
-                .orElseThrow(() -> new ApiException("Todavía no existe un borrador Word.", HttpStatus.NOT_FOUND));
-        if (revision.getEstado() == RevisionInforme.Estado.FINALIZADO) {
-            throw new ApiException("Usa la descarga del informe definitivo.", HttpStatus.CONFLICT);
-        }
-        if (revision.getWordBorradorRuta() == null || revision.getWordBorradorRuta().isBlank()) {
-            throw new ApiException("Abre primero Editar Word para preparar el borrador.", HttpStatus.NOT_FOUND);
-        }
-        return leerBorradorWord(revision.getWordBorradorRuta());
+        validarSesionEdicion(revision, claims);
+        return leerBorradorWord(revision.getWordEdicionRuta());
     }
 
     @Transactional
     public Map<String, Object> callbackEditorWord(Long tareaId, String token, String authorization,
                                                    Map<String, Object> callback) {
-        Claims claims = validarTokenEditor(token, tareaId, "word-callback");
+        Claims claims = validarTokenEditor(token, tareaId, "word-edit-callback");
         validarTokenOffice(authorization);
         int status = callback.get("status") instanceof Number n ? n.intValue() : 0;
         if (status == 3 || status == 7) return Map.of("error", 1);
         if (status == 2 || status == 6) {
             RevisionInforme revision = revisionRepository.findByTareaIdForUpdate(tareaId)
                     .orElseThrow(() -> new ApiException("No existe la revisión del informe.", HttpStatus.NOT_FOUND));
+            if (revision.getWordEdicionId() == null
+                    || !revision.getWordEdicionId().equals(claims.get("editSessionId"))) {
+                // ONLYOFFICE puede enviar el callback de cierre después de que
+                // la aplicación haya confirmado o cancelado esa sesión.
+                return Map.of("error", 0);
+            }
             long version = ((Number) claims.get("version")).longValue();
             if (version != revision.getValorizacionVersion()) {
                 throw new ApiException("La valorización cambió. Actualiza el Word antes de guardarlo.", HttpStatus.CONFLICT);
@@ -171,9 +181,10 @@ public class RevisionInformeService {
             try {
                 byte[] bytes = new RestTemplate().getForObject(uri, byte[].class);
                 if (bytes == null || bytes.length < 100) throw new IllegalStateException("Archivo vacío");
-                revision.setWordBorradorRuta(guardarBorradorWord(revision.getTarea(), bytes));
-                revision.setWordValorizacionVersion(version);
-                revision.setActualizadoEn(Instant.now());
+                revision.setWordEdicionRuta(guardarWordEdicion(tareaId,
+                        revision.getWordEdicionId(), bytes));
+                revision.setWordEdicionVersion((revision.getWordEdicionVersion() == null
+                        ? 0L : revision.getWordEdicionVersion()) + 1L);
                 revisionRepository.save(revision);
             } catch (RestClientException | IllegalStateException e) {
                 throw new ApiException("No se pudo guardar la última versión del informe Word.", HttpStatus.BAD_GATEWAY);
@@ -183,11 +194,124 @@ public class RevisionInformeService {
     }
 
     @Transactional
+    public Map<String, Object> solicitarGuardadoWord(Long tareaId, String editSessionId) {
+        RevisionInforme revision = revisionRepository.findByTareaIdForUpdate(tareaId)
+                .orElseThrow(() -> new ApiException("No existe la revisión del informe.", HttpStatus.NOT_FOUND));
+        validarSesionEdicion(revision, editSessionId);
+        long versionAnterior = revision.getWordEdicionVersion() == null ? 0L : revision.getWordEdicionVersion();
+        String token = Jwts.builder().claim("c", "forcesave").claim("key", revision.getWordEdicionClave())
+                .expiration(Date.from(Instant.now().plus(2, ChronoUnit.MINUTES))).signWith(claveOffice()).compact();
+        try {
+            Map<?, ?> respuesta = new RestTemplate().postForObject("http://documentserver/command",
+                    Map.of("token", token), Map.class);
+            int error = respuesta != null && respuesta.get("error") instanceof Number n ? n.intValue() : -1;
+            if (error != 0 && error != 4) {
+                throw new ApiException("ONLYOFFICE no aceptó guardar los cambios (código " + error + ").",
+                        HttpStatus.BAD_GATEWAY);
+            }
+            return Map.of("versionAnterior", versionAnterior, "sinCambios", error == 4);
+        } catch (RestClientException e) {
+            throw new ApiException("No se pudo solicitar el guardado al editor Word.", HttpStatus.BAD_GATEWAY);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> estadoGuardadoWord(Long tareaId, String editSessionId, long versionAnterior) {
+        RevisionInforme revision = revisionRepository.findByTareaId(tareaId)
+                .orElseThrow(() -> new ApiException("No existe la revisión del informe.", HttpStatus.NOT_FOUND));
+        validarSesionEdicion(revision, editSessionId);
+        long version = revision.getWordEdicionVersion() == null ? 0L : revision.getWordEdicionVersion();
+        return Map.of("version", version, "guardado", version > versionAnterior);
+    }
+
+    @Transactional
+    public void confirmarEdicionWord(Long tareaId, String editSessionId, long versionGuardada) {
+        RevisionInforme revision = revisionRepository.findByTareaIdForUpdate(tareaId)
+                .orElseThrow(() -> new ApiException("No existe la revisión del informe.", HttpStatus.NOT_FOUND));
+        validarSesionEdicion(revision, editSessionId);
+        exigirEditable(revision);
+        long versionActual = revision.getWordEdicionVersion() == null ? 0L : revision.getWordEdicionVersion();
+        if (versionActual == 0 || versionActual != versionGuardada) {
+            throw new ApiException("El editor todavía no confirmó el guardado. Espera e inténtalo nuevamente.",
+                    HttpStatus.CONFLICT);
+        }
+        if (revision.getWordValorizacionVersion() != revision.getValorizacionVersion()) {
+            throw new ApiException("La valorización cambió durante la edición. Actualiza el Word antes de guardarlo.",
+                    HttpStatus.CONFLICT);
+        }
+        String rutaTemporal = revision.getWordEdicionRuta();
+        byte[] contenido = leerBorradorWord(rutaTemporal);
+        revision.setWordBorradorRuta(guardarBorradorWord(revision.getTarea(), contenido));
+        revision.setWordValorizacionVersion(revision.getValorizacionVersion());
+        revision.setActualizadoEn(Instant.now());
+        limpiarSesionEdicion(revision);
+        revisionRepository.save(revision);
+        borrarArchivoRuta(rutaTemporal);
+    }
+
+    @Transactional
+    public void cancelarEdicionWord(Long tareaId, String editSessionId) {
+        RevisionInforme revision = revisionRepository.findByTareaIdForUpdate(tareaId)
+                .orElseThrow(() -> new ApiException("No existe la revisión del informe.", HttpStatus.NOT_FOUND));
+        validarSesionEdicion(revision, editSessionId);
+        String rutaTemporal = revision.getWordEdicionRuta();
+        limpiarSesionEdicion(revision);
+        revisionRepository.save(revision);
+        borrarArchivoRuta(rutaTemporal);
+    }
+
+    private void validarSesionEdicion(RevisionInforme revision, String editSessionId) {
+        if (editSessionId == null || !editSessionId.equals(revision.getWordEdicionId())
+                || revision.getWordEdicionRuta() == null) {
+            throw new ApiException("La sesión de edición Word ya no está activa. Vuelve a entrar al informe.",
+                    HttpStatus.CONFLICT);
+        }
+    }
+
+    private void limpiarSesionEdicion(RevisionInforme revision) {
+        revision.setWordEdicionRuta(null);
+        revision.setWordEdicionId(null);
+        revision.setWordEdicionClave(null);
+        revision.setWordEdicionVersion(0L);
+    }
+
+    private String guardarWordEdicion(Long tareaId, String editSessionId, byte[] bytes) {
+        Path carpeta = directorioInformes.resolve("ediciones-word").normalize();
+        Path destino = carpeta.resolve(tareaId + "-" + editSessionId + ".docx").normalize();
+        if (!destino.startsWith(carpeta) || !carpeta.startsWith(directorioInformes)) {
+            throw new ApiException("Ruta temporal de edición no válida.", HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+        Path temporal = carpeta.resolve(UUID.randomUUID() + ".tmp");
+        try {
+            Files.createDirectories(carpeta);
+            Files.write(temporal, bytes);
+            try { Files.move(temporal, destino, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); }
+            catch (java.nio.file.AtomicMoveNotSupportedException ex) {
+                Files.move(temporal, destino, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return directorioInformes.relativize(destino).toString().replace('\\', '/');
+        } catch (Exception e) {
+            throw new ApiException("No se pudo guardar la copia temporal Word.", HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    private void borrarArchivoRuta(String ruta) {
+        if (ruta == null || ruta.isBlank()) return;
+        Path archivo = directorioInformes.resolve(ruta).normalize();
+        if (!archivo.startsWith(directorioInformes)) return;
+        try { Files.deleteIfExists(archivo); } catch (Exception ignored) { }
+    }
+
+    @Transactional
     public void regenerarBorradorWord(Long tareaId) {
         Tarea tarea = buscarTarea(tareaId);
         RevisionInforme revision = revisionRepository.findByTareaIdForUpdate(tareaId)
                 .orElseThrow(() -> new ApiException("Guarda primero la valorización.", HttpStatus.CONFLICT));
         exigirEditable(revision);
+        if (revision.getWordEdicionId() != null) {
+            throw new ApiException("Cancela o guarda la edición Word abierta antes de actualizar el informe.",
+                    HttpStatus.CONFLICT);
+        }
         revision.setWordBorradorRuta(guardarBorradorWord(tarea, generarWordActual(tareaId, revision)));
         revision.setWordValorizacionVersion(revision.getValorizacionVersion());
         revision.setActualizadoEn(Instant.now());
@@ -205,8 +329,9 @@ public class RevisionInformeService {
         return new SecretKeySpec(onlyOfficeSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256");
     }
 
-    private String tokenEditor(Long tareaId, long version, String scope) {
+    private String tokenEditor(Long tareaId, long version, String scope, String editSessionId) {
         return Jwts.builder().claim("taskId", tareaId).claim("version", version).claim("scope", scope)
+                .claim("editSessionId", editSessionId)
                 .expiration(Date.from(Instant.now().plus(8, ChronoUnit.HOURS))).signWith(claveOffice()).compact();
     }
 
@@ -228,6 +353,15 @@ public class RevisionInformeService {
             return claims;
         } catch (Exception e) {
             throw new ApiException("El acceso al documento expiró o no es válido. Vuelve a abrirlo.", HttpStatus.UNAUTHORIZED);
+        }
+    }
+
+    private void validarSesionEdicion(RevisionInforme revision, Claims claims) {
+        Object sessionId = claims.get("editSessionId");
+        if (revision.getWordEdicionId() == null || !revision.getWordEdicionId().equals(sessionId)
+                || revision.getWordEdicionRuta() == null) {
+            throw new ApiException("La sesión de edición Word ya no está activa. Vuelve a entrar al informe.",
+                    HttpStatus.CONFLICT);
         }
     }
 
@@ -280,8 +414,10 @@ public class RevisionInformeService {
         List<FilaValorizacionDto> filas = revision == null ? filasIniciales(tareaId) : leerFilas(revision);
         return new RevisionInformeDto(tareaId,
                 revision == null ? RevisionInforme.Estado.PENDIENTE.name() : revision.getEstado().name(),
-                revision != null && revision.getEstado() == RevisionInforme.Estado.FINALIZADO, filas,
-                revision == null ? "" : texto(revision.getInformacionAdicional()));
+                revision != null && revision.getEstado() == RevisionInforme.Estado.FINALIZADO,
+                revision != null && revision.getWordBorradorRuta() != null
+                        && revision.getWordValorizacionVersion() != revision.getValorizacionVersion(),
+                filas, revision == null ? "" : texto(revision.getInformacionAdicional()));
     }
 
     @Transactional(readOnly = true)
@@ -371,8 +507,10 @@ public class RevisionInformeService {
         revision.setValorizacionVersion(revision.getValorizacionVersion() + 1);
         revision.setActualizadoEn(Instant.now());
         revisionRepository.save(revision);
-        return new RevisionInformeDto(tareaId, revision.getEstado().name(), false, filasGuardadas,
-                informacionAdicional);
+        return new RevisionInformeDto(tareaId, revision.getEstado().name(), false,
+                revision.getWordBorradorRuta() != null
+                        && revision.getWordValorizacionVersion() != revision.getValorizacionVersion(),
+                filasGuardadas, informacionAdicional);
     }
 
     @Transactional
@@ -383,8 +521,12 @@ public class RevisionInformeService {
                         HttpStatus.CONFLICT));
         if (revision.getEstado() == RevisionInforme.Estado.FINALIZADO
                 && (revision.getRutaArchivo() != null || revision.getInformeFinal() != null)) {
-            return new RevisionInformeDto(tareaId, revision.getEstado().name(), true, leerFilas(revision),
+            return new RevisionInformeDto(tareaId, revision.getEstado().name(), true, false, leerFilas(revision),
                     texto(revision.getInformacionAdicional()));
+        }
+        if (revision.getWordEdicionId() != null) {
+            throw new ApiException("Guarda o cancela la edición Word abierta antes de generar el informe definitivo.",
+                    HttpStatus.CONFLICT);
         }
         if (revision.getEstado() != RevisionInforme.Estado.VALORIZACION_GUARDADA) {
             throw new ApiException("Guarda la valorización antes de generar el informe.", HttpStatus.CONFLICT);
@@ -403,7 +545,7 @@ public class RevisionInformeService {
         revision.setActualizadoEn(Instant.now());
         revision.setFinalizadoEn(Instant.now());
         revisionRepository.save(revision);
-        return new RevisionInformeDto(tareaId, revision.getEstado().name(), true, leerFilas(revision),
+        return new RevisionInformeDto(tareaId, revision.getEstado().name(), true, false, leerFilas(revision),
                 texto(revision.getInformacionAdicional()));
     }
 
@@ -415,6 +557,11 @@ public class RevisionInformeService {
         if (revision != null && revision.getEstado() == RevisionInforme.Estado.FINALIZADO
                 && (revision.getRutaArchivo() != null || revision.getInformeFinal() != null)) {
             word = leerInformeFinal(revision);
+        } else if (revision != null && revision.getEstado() == RevisionInforme.Estado.VALORIZACION_GUARDADA
+                && revision.getWordBorradorRuta() != null
+                && revision.getWordValorizacionVersion() != revision.getValorizacionVersion()) {
+            word = documentoService.informeTareaWord(tareaId, leerFilas(revision),
+                    texto(revision.getInformacionAdicional())).bytes();
         } else if (revision != null && revision.getWordBorradorRuta() != null) {
             word = leerBorradorWord(revision.getWordBorradorRuta());
         } else if (revision != null && revision.getEstado() == RevisionInforme.Estado.VALORIZACION_GUARDADA) {

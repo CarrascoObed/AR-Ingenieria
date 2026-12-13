@@ -30,5 +30,10 @@ public class RevisionInformeDatabaseInitializer implements ApplicationRunner {
                 SET word_valorizacion_version = -1
                 WHERE word_valorizacion_version IS NULL
                 """);
+        jdbcTemplate.update("""
+                UPDATE revision_informe
+                SET word_edicion_version = 0
+                WHERE word_edicion_version IS NULL
+                """);
     }
 }

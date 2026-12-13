@@ -1646,6 +1646,11 @@ input, select, textarea {
   padding: 7px;
   font: inherit;
 }
+.tabla-valorizacion select.criticidad-select { font-weight: 700; }
+.tabla-valorizacion select.criticidad-grave { color: #8a1c1c; background: #fce4e4; border-color: #e7aaaa; }
+.tabla-valorizacion select.criticidad-media { color: #805000; background: #fff0db; border-color: #e9c98f; }
+.tabla-valorizacion select.criticidad-leve { color: #1e6638; background: #e6f4ea; border-color: #a8d2b2; }
+.tabla-valorizacion select.criticidad-sin-asignar { color: var(--texto-oscuro); background: rgba(255,255,255,.82); }
 .valor-reparacion-celda {
   display: flex;
   align-items: center;
