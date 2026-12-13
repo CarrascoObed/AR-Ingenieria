@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Download, Pencil, RefreshCw, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { api, mensajeError } from '../api/client';
+import { api, mensajeError, mensajeErrorBlob } from '../api/client';
 
 function cargarApiOffice() {
   if (window.DocsAPI) return Promise.resolve();
@@ -98,8 +98,12 @@ export default function RevisionWord({ tareaId }) {
         await cargarPdf();
       }
     } catch (e) {
-      setError(mensajeError(e));
-      try { await cargarPdf(); } catch { /* Conserva el error original en pantalla. */ }
+      setError(await mensajeErrorBlob(e));
+      try {
+        await cargarPdf();
+      } catch (errorPdf) {
+        setError(await mensajeErrorBlob(errorPdf));
+      }
     } finally {
       setCargando(false);
     }
