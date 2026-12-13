@@ -63,9 +63,9 @@ input, select, textarea {
   min-height: calc(100vh - 60px);
 }
 
-.layout-revision { min-height: calc(100vh - 60px); }
-.contenido-revision { max-width: none; padding: 0; }
-.contenido-revision .revision-pestana { min-height: calc(100vh - 60px); border-radius: 0; }
+.layout-revision { height: calc(100dvh - 60px); min-height: 0; align-items: stretch; }
+.contenido-revision { display: flex; min-height: 0; max-width: none; padding: 0; overflow: hidden; }
+.contenido-revision .revision-pestana { width: 100%; height: 100%; min-height: 0; flex: 1; border-radius: 0; }
 
 .contenido {
   flex: 1;
@@ -1511,20 +1511,20 @@ input, select, textarea {
 }
 
 .revision-pestana {
-  min-height: calc(100vh - 150px);
+  min-height: 0;
   display: flex;
   flex-direction: column;
   background: #edf0f6;
   border-radius: 12px;
   overflow: hidden;
 }
-.revision-editor-word { flex: 1; min-height: 70vh; background: #fff; }
+.revision-editor-word { flex: 1; min-height: 0; background: #fff; }
 .revision-word-pestana .revision-editor-word iframe { border: 0; }
 .revision-word-ayuda { padding: 8px 18px 14px; margin: 0; background: #fff; }
 .revision-sin-guardar { color: #a52f36; background: #fdebed; }
 .revision-alerta-stale { margin: auto; max-width: 780px; }
 .revision-alerta-stale h2 { color: #a52f36; }
-.revision-pdf-vista { flex: 1; min-height: 75vh; }
+.revision-pdf-vista { flex: 1; min-height: 0; }
 .acciones-informe-pendiente { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 
 .revision-barra {
@@ -1569,9 +1569,10 @@ input, select, textarea {
   padding: 18px;
 }
 .revision-vista iframe {
+  display: block;
   width: 100%;
   height: 100%;
-  min-height: 300px;
+  min-height: 0;
   border: 1px solid #d5d9e2;
   border-radius: 8px;
   background: white;
@@ -1753,6 +1754,8 @@ input, select, textarea {
 @keyframes revision-giro { to { transform: rotate(360deg); } }
 
 @media (max-width: 700px) {
+  .layout-revision { height: calc(100dvh - 60px); }
+  .contenido-revision .revision-pestana { height: 100%; }
   .revision-barra { grid-template-columns: auto 1fr; padding: 10px; gap: 8px; }
   .revision-barra > div { text-align: left; }
   .revision-estado { grid-column: 2; justify-self: start; }
@@ -1760,7 +1763,7 @@ input, select, textarea {
   .valorizacion-hoja { padding: 10px; }
   .valorizacion-scroll { max-width: calc(100vw - 42px); }
   .revision-vista { padding: 8px; }
-  .revision-vista iframe { min-height: 60vh; }
+  .revision-vista iframe { min-height: 0; }
   .revision-acciones .btn { flex: 1 1 145px; justify-content: center; }
 }
 

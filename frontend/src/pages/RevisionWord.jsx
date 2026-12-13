@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, Download, Pencil, RefreshCw, X } from 'lucide-react';
+import { Check, Download, Pencil, RefreshCw, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api, mensajeError } from '../api/client';
 
@@ -40,6 +40,24 @@ export default function RevisionWord({ tareaId }) {
 
   const rutaApi = `/documentos/tareas/${tareaId}/revision/word`;
   const baseDocumentos = location.pathname.startsWith('/admin/') ? '/admin/documentos' : '/documentos';
+
+  const cerrarPestana = async () => {
+    if (dirty || guardando || actualizando) return;
+    setError('');
+    try {
+      if (editando && config?.editSessionId) {
+        await api.delete(`${rutaApi}/edicion`, { params: { sesion: config.editSessionId } });
+      }
+      editorRef.current?.destroyEditor?.();
+      editorRef.current = null;
+      window.close();
+      window.setTimeout(() => {
+        if (!window.closed) navigate(baseDocumentos, { replace: true });
+      }, 150);
+    } catch (e) {
+      setError(mensajeError(e));
+    }
+  };
 
   const cargarPdf = useCallback(async () => {
     const { data } = await api.get(`/documentos/tareas/${tareaId}/revision/vista-previa.pdf`, {
@@ -129,7 +147,7 @@ export default function RevisionWord({ tareaId }) {
     }
   };
 
-  const cancelarEdicion = async ({ volver = false } = {}) => {
+  const cancelarEdicion = async () => {
     if (dirty && !window.confirm('Se descartarán los cambios de Word que no guardaste. ¿Continuar?')) return;
     setGuardando(true);
     setError('');
@@ -142,8 +160,7 @@ export default function RevisionWord({ tareaId }) {
       setEditando(false);
       setConfig(null);
       setDirty(false);
-      if (volver) navigate(baseDocumentos, { replace: true });
-      else await cargarVistaPrevia();
+      await cargarVistaPrevia();
     } catch (e) {
       setError(mensajeError(e));
     } finally {
@@ -219,11 +236,7 @@ export default function RevisionWord({ tareaId }) {
 
   return <div className="revision-pestana revision-word-pestana">
     <header className="revision-barra">
-      <button className="btn btn-secundario" disabled={guardando} onClick={() => editando
-        ? cancelarEdicion({ volver: true })
-        : navigate(baseDocumentos, { replace: true })}>
-        {editando ? <X size={17} /> : <ArrowLeft size={17} />}{editando ? 'Cancelar edición' : 'Volver'}
-      </button>
+      <span aria-hidden="true"/>
       <div><strong>{editando ? 'Editar informe Word' : 'Vista previa del informe Word'}</strong><span>Tarea {tareaId}</span></div>
       <span className={`revision-estado${dirty ? ' revision-sin-guardar' : ''}`}>
         {editando ? dirty ? 'Cambios sin guardar' : 'Edición en curso' : revision?.informeFinalizado ? 'Informe definitivo' : 'Borrador Word'}
@@ -243,17 +256,23 @@ export default function RevisionWord({ tareaId }) {
       <main className="revision-vista revision-pdf-vista">{pdfUrl && <iframe title="Vista previa del informe Word" src={pdfUrl} />}</main>
     )}
     <footer className="revision-acciones revision-word-acciones">
-      {editando ? <>
-        <button className="btn btn-secundario" disabled={guardando} onClick={() => cancelarEdicion()}><X size={17}/>{guardando ? 'Procesando…' : 'Cancelar'}</button>
-        <button className="btn btn-primario" disabled={guardando || !dirty || Boolean(config?.wordDesactualizado)} onClick={guardarCambios}>
-          <Check size={17}/>{guardando ? 'Guardando cambios…' : 'Guardar cambios'}
-        </button>
-      </> : revision?.informeFinalizado ? (
-        <button className="btn btn-primario" onClick={descargarDefinitivo}><Download size={17}/> Descargar Word definitivo</button>
+      <button className="btn btn-secundario" disabled={dirty || guardando || actualizando} onClick={cerrarPestana}
+        title={dirty ? 'Guarda o cancela los cambios antes de cerrar.' : undefined}><X size={17}/> Cerrar</button>
+      {revision?.informeFinalizado ? (
+        <button className="btn btn-secundario" disabled><Pencil size={17}/> Edición cerrada</button>
       ) : revision?.wordDesactualizado ? (
-        <button className="btn btn-primario" disabled={actualizando} onClick={actualizarDesdeValorizacion}><RefreshCw size={17}/>{actualizando ? 'Actualizando…' : 'Actualizar Word desde valorización'}</button>
+        <button className="btn btn-primario" disabled={actualizando || guardando} onClick={actualizarDesdeValorizacion}><RefreshCw size={17}/>{actualizando ? 'Actualizando…' : 'Actualizar Word'}</button>
+      ) : editando ? (
+        <button className="btn btn-secundario" disabled={guardando} onClick={() => cancelarEdicion()}><X size={17}/>{guardando ? 'Procesando…' : 'Cancelar edición'}</button>
       ) : (
-        <button className="btn btn-primario" disabled={cargando} onClick={iniciarEdicion}><Pencil size={17}/> Editar Word</button>
+        <button className="btn btn-primario" disabled={cargando || guardando} onClick={iniciarEdicion}><Pencil size={17}/> Editar Word</button>
+      )}
+      {revision?.informeFinalizado ? (
+        <button className="btn btn-primario" onClick={descargarDefinitivo}><Download size={17}/> Descargar Word definitivo</button>
+      ) : (
+        <button className="btn btn-primario" disabled={!editando || guardando || !dirty || Boolean(config?.wordDesactualizado)} onClick={guardarCambios}>
+          <Check size={17}/>{guardando ? 'Guardando…' : 'Guardar edición'}
+        </button>
       )}
     </footer>
   </div>;
