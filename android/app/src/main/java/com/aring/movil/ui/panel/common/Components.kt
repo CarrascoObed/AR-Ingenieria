@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -78,6 +79,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,6 +95,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.aring.movil.camera.PhotoBus
 import com.aring.movil.camera.PhotoResult
 import com.aring.movil.data.panel.ChecklistStatus
@@ -320,6 +324,7 @@ fun PhaseScreen(
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
@@ -328,6 +333,23 @@ fun PhaseScreen(
             content()
         }
     }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun Modifier.keepFocusedInputVisible(): Modifier {
+    val requester = androidx.compose.runtime.remember { BringIntoViewRequester() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    return this
+        .bringIntoViewRequester(requester)
+        .onFocusChanged { focus ->
+            if (focus.isFocused) {
+                scope.launch {
+                    delay(300)
+                    requester.bringIntoView()
+                }
+            }
+        }
 }
 
 @Composable
@@ -364,7 +386,7 @@ fun FormTextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.fillMaxWidth().onFocusChanged { onFocusChange(it.isFocused) },
+        modifier = modifier.fillMaxWidth().keepFocusedInputVisible().onFocusChanged { onFocusChange(it.isFocused) },
         label = { Text(label) },
         placeholder = { if (placeholder != null) Text(placeholder, color = TextoGris) },
         singleLine = true,
@@ -393,6 +415,7 @@ fun MultilineField(
         onValueChange = onValueChange,
         modifier = modifier
             .fillMaxWidth()
+            .keepFocusedInputVisible()
             .heightIn(min = 64.dp),
         placeholder = { Text(placeholder, color = TextoGris) },
         shape = RoundedCornerShape(12.dp),
@@ -533,6 +556,7 @@ private fun CampoTextoConSugerencias(
             },
             modifier = Modifier
                 .fillMaxWidth()
+                .keepFocusedInputVisible()
             .onFocusChanged { focus ->
                 if (focus.isFocused && sugerencias.isNotEmpty()) {
                     if (!permitirEdicion) {
@@ -890,6 +914,7 @@ fun MeasurementCard(
                         modifier = Modifier
                             .weight(1f)
                             .focusRequester(valueRequester)
+                            .keepFocusedInputVisible()
                             .bringIntoViewRequester(valueBringIntoViewRequester),
                         placeholder = { Text("0.00") },
                         singleLine = true,

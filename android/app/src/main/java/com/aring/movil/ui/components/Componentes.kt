@@ -60,6 +60,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import com.aring.movil.ui.panel.common.keepFocusedInputVisible
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -588,6 +589,7 @@ fun CampoTexto(
                     onValueChange = onValueChange,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .keepFocusedInputVisible()
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                         .padding(end = if (password) 46.dp else 0.dp),
                     singleLine = !multiline,
