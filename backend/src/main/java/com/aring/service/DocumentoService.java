@@ -853,14 +853,31 @@ public class DocumentoService {
 
         tituloSeccion(document, "4. Levantamiento, valorización y condiciones de pago.");
         parrafoCuerpo(document,
-                "Del mantenimiento realizado se desprende el listado de los activos intervenidos; el detalle "
-                        + "valorizado del servicio y sus condiciones de pago se acompañan como anexo de este informe.");
+                "A continuación se presenta el detalle de los hallazgos y trabajos valorizados durante el "
+                        + "levantamiento. Los montos se expresan en pesos chilenos.");
+        if (filasValorizacion != null) {
+            agregarTablaValorizacionResumen(document, filasValorizacion);
+            agregarResumenMontosValorizacion(document, filasValorizacion);
+            if (informacionAdicional != null && !informacionAdicional.isBlank()) {
+                XWPFParagraph tituloAdicional = document.createParagraph();
+                tituloAdicional.setSpacingBefore(100);
+                tituloAdicional.setSpacingAfter(40);
+                XWPFRun runTitulo = tituloAdicional.createRun();
+                runTitulo.setBold(true);
+                runTitulo.setText("Condiciones y comentarios");
+                parrafoCuerpo(document, informacionAdicional);
+            }
+        } else {
+            parrafoCuerpo(document,
+                    "El detalle valorizado del servicio y las condiciones de pago se incorporarán una vez "
+                            + "completada la valorización.");
+        }
 
         tituloSeccion(document, "5. Respaldo fotográfico termografía");
         agregarRespaldoTermografia(document, informes);
 
         tituloSeccion(document, "6. Resumen de mantenimiento y observaciones.");
-        agregarResumenMantenimiento(document, informes, filasValorizacion, informacionAdicional);
+        agregarResumenMantenimiento(document, informes);
 
         tituloSeccion(document, "7. Agradecimientos.");
         parrafoCuerpo(document,
@@ -1665,9 +1682,7 @@ public class DocumentoService {
                 || "Termografía".equalsIgnoreCase(texto(item.getLabel()));
     }
 
-    private void agregarResumenMantenimiento(XWPFDocument document, List<InformeTablero> informes,
-                                              List<FilaValorizacionDto> filasValorizacion,
-                                              String informacionAdicional) {
+    private void agregarResumenMantenimiento(XWPFDocument document, List<InformeTablero> informes) {
         parrafoCuerpo(document,
                 "Se realiza el procedimiento estándar para mantenimiento preventivo de tableros: limpieza, "
                         + "inspección visual, medición de parámetros eléctricos y termografía.");
@@ -1681,20 +1696,7 @@ public class DocumentoService {
                 observaciones.add(nombreTablero + " - " + texto(observacion.getTexto()));
             }
         }
-        if (filasValorizacion != null) {
-            parrafoCuerpo(document, "Se detectan las siguientes observaciones durante el mantenimiento:");
-            agregarTablaValorizacionResumen(document, filasValorizacion);
-            agregarResumenMontosValorizacion(document, filasValorizacion);
-            if (informacionAdicional != null && !informacionAdicional.isBlank()) {
-                XWPFParagraph tituloAdicional = document.createParagraph();
-                tituloAdicional.setSpacingBefore(100);
-                tituloAdicional.setSpacingAfter(40);
-                XWPFRun runTitulo = tituloAdicional.createRun();
-                runTitulo.setBold(true);
-                runTitulo.setText("Comentarios finales");
-                parrafoCuerpo(document, informacionAdicional);
-            }
-        } else if (observaciones.isEmpty()) {
+        if (observaciones.isEmpty()) {
             parrafoCuerpo(document,
                     "No se detectan observaciones de operatividad a la fecha en los tableros revisados.");
         } else {
@@ -1746,15 +1748,20 @@ public class DocumentoService {
         }
         String[] titulos = {"Piso", "Ubicación", "Descripción", "Tipo", "Tamaño", "Observaciones",
                 "Criticidad", "Valor reparación"};
-        // Anchos DXA para el área imprimible de la página carta (10.800 twips).
-        // La cuadrícula explícita evita que Word/ONLYOFFICE comprima la tabla
-        // según el contenido de cada celda.
-        int[] anchosTwips = {620, 1450, 1670, 780, 850, 2900, 1120, 1410};
+        // Anchos DXA para el área imprimible carta (10.800 twips). Definirlos
+        // tanto en tblGrid como en cada tcW evita que Word/ONLYOFFICE colapse
+        // la tabla y apile los títulos letra por letra.
+        int[] anchosTwips = {650, 1400, 1750, 850, 800, 2750, 1150, 1450};
         String[] anchos = java.util.Arrays.stream(anchosTwips).mapToObj(Integer::toString).toArray(String[]::new);
         XWPFTable tabla = document.createTable(filas.size() + 1, titulos.length);
         tabla.setWidth("10800");
         tabla.setTableAlignment(TableRowAlign.LEFT);
         CTTblPr propiedadesTabla = tabla.getCTTbl().getTblPr();
+        var anchoTabla = propiedadesTabla.isSetTblW()
+                ? propiedadesTabla.getTblW()
+                : propiedadesTabla.addNewTblW();
+        anchoTabla.setW(BigInteger.valueOf(10800));
+        anchoTabla.setType(STTblWidth.DXA);
         propiedadesTabla.addNewTblLayout().setType(STTblLayoutType.FIXED);
         CTTblGrid gridTabla = tabla.getCTTbl().getTblGrid();
         for (int columna = 0; columna < gridTabla.sizeOfGridColArray(); columna++) {
@@ -1772,6 +1779,7 @@ public class DocumentoService {
         for (int col = 0; col < titulos.length; col++) {
             configurarCeldaTablaCompacta(tabla.getRow(0).getCell(col), titulos[col], "4B2495", "FFFFFF",
                     true, false, anchos[col], 8);
+            fijarAnchoCelda(tabla.getRow(0).getCell(col), anchosTwips[col]);
         }
         for (int index = 0; index < filas.size(); index++) {
             tabla.getRow(index + 1).getCtRow().addNewTrPr().addNewCantSplit();
@@ -1791,8 +1799,18 @@ public class DocumentoService {
             for (int col = 0; col < valores.length; col++) {
                 configurarCeldaTablaCompacta(tabla.getRow(index + 1).getCell(col), valores[col], fondo,
                         "333333", false, false, anchos[col], 8);
+                fijarAnchoCelda(tabla.getRow(index + 1).getCell(col), anchosTwips[col]);
             }
         }
+    }
+
+    private void fijarAnchoCelda(XWPFTableCell celda, int anchoTwips) {
+        CTTcPr propiedades = celda.getCTTc().isSetTcPr()
+                ? celda.getCTTc().getTcPr()
+                : celda.getCTTc().addNewTcPr();
+        var ancho = propiedades.isSetTcW() ? propiedades.getTcW() : propiedades.addNewTcW();
+        ancho.setW(BigInteger.valueOf(anchoTwips));
+        ancho.setType(STTblWidth.DXA);
     }
 
     private String etiquetaCriticidad(String criticidad) {
