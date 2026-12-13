@@ -857,7 +857,6 @@ public class DocumentoService {
                         + "levantamiento. Los montos se expresan en pesos chilenos.");
         if (filasValorizacion != null) {
             agregarTablaValorizacionResumen(document, filasValorizacion);
-            agregarResumenMontosValorizacion(document, filasValorizacion);
             if (informacionAdicional != null && !informacionAdicional.isBlank()) {
                 XWPFParagraph tituloAdicional = document.createParagraph();
                 tituloAdicional.setSpacingBefore(100);
@@ -1687,101 +1686,73 @@ public class DocumentoService {
                 "Se realiza el procedimiento estándar para mantenimiento preventivo de tableros: limpieza, "
                         + "inspección visual, medición de parámetros eléctricos y termografía.");
 
-        List<String> observaciones = new ArrayList<>();
-        for (InformeTablero informe : informes) {
-            String nombreTablero = nombreTablero(informe);
-            List<ObservacionTablero> delTablero = new ArrayList<>(informe.getObservaciones());
-            delTablero.sort(Comparator.comparingInt(ObservacionTablero::getOrden));
-            for (ObservacionTablero observacion : delTablero) {
-                observaciones.add(nombreTablero + " - " + texto(observacion.getTexto()));
-            }
-        }
-        if (observaciones.isEmpty()) {
+        int cantidadObservaciones = informes.stream().mapToInt(informe -> informe.getObservaciones().size()).sum();
+        if (cantidadObservaciones == 0) {
             parrafoCuerpo(document,
                     "No se detectan observaciones de operatividad a la fecha en los tableros revisados.");
         } else {
             parrafoCuerpo(document, "Se detectan las siguientes observaciones durante el mantenimiento:");
-            for (String observacion : observaciones) {
-                parrafoLista(document, observacion);
-            }
+            agregarTablaObservacionesMantenimiento(document, informes, cantidadObservaciones);
         }
 
         parrafoCuerpo(document,
                 "Se sugiere cambio de componentes una vez se detecte falla, para evitar problemas acumulados en el tiempo.");
     }
 
-    private void agregarResumenMontosValorizacion(XWPFDocument document, List<FilaValorizacionDto> filas) {
-        java.math.BigDecimal subtotal = filas.stream()
-                .map(FilaValorizacionDto::valorReparacion)
-                .filter(valor -> valor != null && !valor.isBlank())
-                .map(valor -> new java.math.BigDecimal(valor.trim())
-                        .setScale(0, java.math.RoundingMode.HALF_UP))
-                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
-        java.math.BigDecimal iva = subtotal.multiply(new java.math.BigDecimal("0.19"))
-                .setScale(0, java.math.RoundingMode.HALF_UP);
-        java.math.BigDecimal total = subtotal.add(iva);
-        String[][] conceptos = {{"Subtotal neto", subtotal.toPlainString()}, {"IVA (19%)", iva.toPlainString()},
-                {"Total", total.toPlainString()}};
-        XWPFTable tabla = document.createTable(conceptos.length, 2);
-        tabla.setWidth("38%");
-        tabla.setTableAlignment(TableRowAlign.RIGHT);
-        for (int i = 0; i < conceptos.length; i++) {
-            configurarCeldaTablaCompacta(tabla.getRow(i).getCell(0), conceptos[i][0], "000000", "FFFFFF",
-                    true, false, "1900", 9);
-            configurarCeldaTablaCompacta(tabla.getRow(i).getCell(1), "$ " + formatoPesos(subtotalIvaTotal(conceptos, i)),
-                    "000000", "FFFFFF", true, true, "1300", 9);
-        }
-    }
-
-    private java.math.BigDecimal subtotalIvaTotal(String[][] conceptos, int indice) {
-        return new java.math.BigDecimal(conceptos[indice][1]);
-    }
-
     private String formatoPesos(java.math.BigDecimal monto) {
         return java.text.NumberFormat.getIntegerInstance(Locale.forLanguageTag("es-CL")).format(monto);
     }
 
-    private void agregarTablaValorizacionResumen(XWPFDocument document, List<FilaValorizacionDto> filas) {
-        if (filas.isEmpty()) {
-            parrafoCuerpo(document, "No se incluyeron observaciones valorizadas.");
-            return;
+    private void agregarTablaObservacionesMantenimiento(XWPFDocument document, List<InformeTablero> informes,
+                                                         int cantidadObservaciones) {
+        String[] titulos = {"N.º", "Tablero eléctrico", "Ubicación", "Piso", "Observación"};
+        int[] anchosTwips = {600, 2200, 2000, 800, 5200};
+        XWPFTable tabla = document.createTable(cantidadObservaciones + 1, titulos.length);
+        prepararTablaAnchoCompleto(tabla, anchosTwips);
+        var propiedadesEncabezado = tabla.getRow(0).getCtRow().addNewTrPr();
+        propiedadesEncabezado.addNewTblHeader();
+        propiedadesEncabezado.addNewCantSplit();
+        for (int columna = 0; columna < titulos.length; columna++) {
+            configurarCeldaTablaCompacta(tabla.getRow(0).getCell(columna), titulos[columna],
+                    "4B2495", "FFFFFF", true, columna == 0 || columna == 3,
+                    Integer.toString(anchosTwips[columna]), 9);
+            fijarAnchoCelda(tabla.getRow(0).getCell(columna), anchosTwips[columna]);
         }
+
+        int numero = 0;
+        for (InformeTablero informe : informes) {
+            List<ObservacionTablero> observaciones = new ArrayList<>(informe.getObservaciones());
+            observaciones.sort(Comparator.comparingInt(ObservacionTablero::getOrden));
+            for (ObservacionTablero observacion : observaciones) {
+                numero++;
+                XWPFTableRow fila = tabla.getRow(numero);
+                fila.getCtRow().addNewTrPr().addNewCantSplit();
+                String fondo = numero % 2 == 0 ? "FFFFFF" : "F7F6FC";
+                String[] valores = {Integer.toString(numero), texto(informe.getDescripcion()),
+                        texto(informe.getUbicacion()), texto(informe.getNivel()), texto(observacion.getTexto())};
+                for (int columna = 0; columna < valores.length; columna++) {
+                    configurarCeldaTablaCompacta(fila.getCell(columna), valores[columna], fondo,
+                            "333333", false, columna == 0 || columna == 3,
+                            Integer.toString(anchosTwips[columna]), 9);
+                    fijarAnchoCelda(fila.getCell(columna), anchosTwips[columna]);
+                }
+            }
+        }
+    }
+
+    private void agregarTablaValorizacionResumen(XWPFDocument document, List<FilaValorizacionDto> filas) {
         String[] titulos = {"Piso", "Ubicación", "Activo", "Tipo", "Tamaño", "Hallazgo / trabajo",
                 "Criticidad", "Valor"};
-        // Anchos DXA para el área imprimible carta (10.800 twips). Definirlos
-        // tanto en tblGrid como en cada tcW evita que Word/ONLYOFFICE colapse
-        // la tabla y apile los títulos letra por letra.
-        int[] anchosTwips = {650, 1550, 1800, 750, 800, 2700, 1200, 1350};
-        String[] anchos = java.util.Arrays.stream(anchosTwips).mapToObj(Integer::toString).toArray(String[]::new);
-        XWPFTable tabla = document.createTable(filas.size() + 1, titulos.length);
-        tabla.setWidth("10800");
-        tabla.setTableAlignment(TableRowAlign.LEFT);
-        CTTblPr propiedadesTabla = tabla.getCTTbl().getTblPr();
-        var anchoTabla = propiedadesTabla.isSetTblW()
-                ? propiedadesTabla.getTblW()
-                : propiedadesTabla.addNewTblW();
-        anchoTabla.setW(BigInteger.valueOf(10800));
-        anchoTabla.setType(STTblWidth.DXA);
-        propiedadesTabla.addNewTblLayout().setType(STTblLayoutType.FIXED);
-        CTTblGrid gridTabla = tabla.getCTTbl().getTblGrid();
-        if (gridTabla == null) {
-            gridTabla = tabla.getCTTbl().addNewTblGrid();
-        }
-        while (gridTabla.sizeOfGridColArray() > 0) {
-            gridTabla.removeGridCol(0);
-        }
-        for (int ancho : anchosTwips) {
-            gridTabla.addNewGridCol().setW(BigInteger.valueOf(ancho));
-        }
-        CTTblCellMar margenes = propiedadesTabla.addNewTblCellMar();
-        margenes.addNewTop().setW(BigInteger.valueOf(50));
-        margenes.addNewBottom().setW(BigInteger.valueOf(50));
-        margenes.addNewLeft().setW(BigInteger.valueOf(55));
-        margenes.addNewRight().setW(BigInteger.valueOf(55));
-        tabla.getRow(0).getCtRow().addNewTrPr().addNewTblHeader();
+        // Anchos DXA que suman los 10.800 twips del área imprimible carta.
+        int[] anchosTwips = {600, 1400, 1400, 800, 800, 3300, 1150, 1350};
+        XWPFTable tabla = document.createTable(Math.max(1, filas.size()) + 1, titulos.length);
+        prepararTablaAnchoCompleto(tabla, anchosTwips);
+        var propiedadesEncabezado = tabla.getRow(0).getCtRow().addNewTrPr();
+        propiedadesEncabezado.addNewTblHeader();
+        propiedadesEncabezado.addNewCantSplit();
         for (int col = 0; col < titulos.length; col++) {
             configurarCeldaTablaCompacta(tabla.getRow(0).getCell(col), titulos[col], "4B2495", "FFFFFF",
-                    true, false, anchos[col], 8);
+                    true, false, Integer.toString(anchosTwips[col]), 9);
             fijarAnchoCelda(tabla.getRow(0).getCell(col), anchosTwips[col]);
         }
         for (int index = 0; index < filas.size(); index++) {
@@ -1794,16 +1765,89 @@ public class DocumentoService {
                 default -> index % 2 == 0 ? "FFFFFF" : "F7F6FC";
             };
             String valorReparacion = fila.valorReparacion() == null || fila.valorReparacion().isBlank() ? ""
-                    : "$ " + formatoPesos(new java.math.BigDecimal(fila.valorReparacion())
+                    : "$\u00A0" + formatoPesos(new java.math.BigDecimal(fila.valorReparacion())
                     .setScale(0, java.math.RoundingMode.HALF_UP));
             String[] valores = {fila.piso(), fila.ubicacion(), fila.descripcion(), fila.tipoTablero(),
                     fila.tamanioTablero(), fila.observacion(), etiquetaCriticidad(fila.criticidad()),
                     valorReparacion};
             for (int col = 0; col < valores.length; col++) {
                 configurarCeldaTablaCompacta(tabla.getRow(index + 1).getCell(col), valores[col], fondo,
-                        "333333", false, false, anchos[col], 8);
+                        "333333", false, col == 0 || col == 3 || col == 4 || col == 7,
+                        Integer.toString(anchosTwips[col]), 9);
                 fijarAnchoCelda(tabla.getRow(index + 1).getCell(col), anchosTwips[col]);
             }
+        }
+
+        if (filas.isEmpty()) {
+            XWPFTableRow filaVacia = tabla.getRow(1);
+            filaVacia.getCtRow().addNewTrPr().addNewCantSplit();
+            combinarCeldas(filaVacia, 0, titulos.length);
+            configurarCeldaTablaCompacta(filaVacia.getCell(0), "No se ingresaron partidas valorizadas.",
+                    "F7F6FC", "333333", false, false, "10800", 9);
+            fijarAnchoCelda(filaVacia.getCell(0), 10800);
+        }
+
+        java.math.BigDecimal subtotal = filas.stream()
+                .map(FilaValorizacionDto::valorReparacion)
+                .filter(valor -> valor != null && !valor.isBlank())
+                .map(valor -> new java.math.BigDecimal(valor.trim())
+                        .setScale(0, java.math.RoundingMode.HALF_UP))
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        java.math.BigDecimal iva = subtotal.multiply(new java.math.BigDecimal("0.19"))
+                .setScale(0, java.math.RoundingMode.HALF_UP);
+        int anchoEtiqueta = java.util.Arrays.stream(anchosTwips).limit(anchosTwips.length - 1).sum();
+        agregarFilaTotalValorizacion(tabla, "Subtotal neto", subtotal, anchoEtiqueta, anchosTwips[7]);
+        agregarFilaTotalValorizacion(tabla, "IVA (19%)", iva, anchoEtiqueta, anchosTwips[7]);
+        agregarFilaTotalValorizacion(tabla, "Total", subtotal.add(iva), anchoEtiqueta, anchosTwips[7]);
+    }
+
+    private void agregarFilaTotalValorizacion(XWPFTable tabla, String concepto, java.math.BigDecimal monto,
+                                               int anchoEtiqueta, int anchoValor) {
+        XWPFTableRow fila = tabla.createRow();
+        fila.getCtRow().addNewTrPr().addNewCantSplit();
+        combinarCeldas(fila, 0, 7);
+        configurarCeldaTablaCompacta(fila.getCell(0), concepto, "252525", "FFFFFF",
+                true, false, Integer.toString(anchoEtiqueta), 9);
+        configurarCeldaTablaCompacta(fila.getCell(1), "$\u00A0" + formatoPesos(monto), "252525", "FFFFFF",
+                true, true, Integer.toString(anchoValor), 9);
+        fijarAnchoCelda(fila.getCell(0), anchoEtiqueta);
+        fijarAnchoCelda(fila.getCell(1), anchoValor);
+    }
+
+    private void prepararTablaAnchoCompleto(XWPFTable tabla, int[] anchosTwips) {
+        tabla.setWidth("100%");
+        tabla.setTableAlignment(TableRowAlign.LEFT);
+        CTTblPr propiedadesTabla = tabla.getCTTbl().getTblPr();
+        var anchoTabla = propiedadesTabla.isSetTblW()
+                ? propiedadesTabla.getTblW()
+                : propiedadesTabla.addNewTblW();
+        anchoTabla.setW(BigInteger.valueOf(5000));
+        anchoTabla.setType(STTblWidth.PCT);
+        propiedadesTabla.addNewTblLayout().setType(STTblLayoutType.FIXED);
+
+        CTTblGrid gridTabla = tabla.getCTTbl().getTblGrid();
+        if (gridTabla == null) {
+            gridTabla = tabla.getCTTbl().addNewTblGrid();
+        }
+        while (gridTabla.sizeOfGridColArray() > 0) {
+            gridTabla.removeGridCol(0);
+        }
+        for (int ancho : anchosTwips) {
+            gridTabla.addNewGridCol().setW(BigInteger.valueOf(ancho));
+        }
+
+        CTTblCellMar margenes = propiedadesTabla.addNewTblCellMar();
+        margenes.addNewTop().setW(BigInteger.valueOf(55));
+        margenes.addNewBottom().setW(BigInteger.valueOf(55));
+        margenes.addNewLeft().setW(BigInteger.valueOf(55));
+        margenes.addNewRight().setW(BigInteger.valueOf(55));
+        CTTblBorders bordes = propiedadesTabla.addNewTblBorders();
+        for (CTBorder borde : List.of(
+                bordes.addNewTop(), bordes.addNewLeft(), bordes.addNewBottom(), bordes.addNewRight(),
+                bordes.addNewInsideH(), bordes.addNewInsideV())) {
+            borde.setVal(STBorder.SINGLE);
+            borde.setSz(BigInteger.valueOf(4));
+            borde.setColor("C9CFE0");
         }
     }
 

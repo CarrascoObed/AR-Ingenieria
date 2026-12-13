@@ -52,7 +52,7 @@ import org.springframework.web.client.RestClientException;
 @Service
 public class RevisionInformeService {
 
-    private static final long VERSION_PLANTILLA_WORD = 2L;
+    private static final long VERSION_PLANTILLA_WORD = 3L;
     private static final TypeReference<List<FilaValorizacionDto>> FILAS_TYPE = new TypeReference<>() { };
     private static final ZoneId ZONA_CHILE = ZoneId.of("America/Santiago");
     private static final DateTimeFormatter NOMBRE_MES = DateTimeFormatter.ofPattern("MMMM", new Locale("es", "CL"));
