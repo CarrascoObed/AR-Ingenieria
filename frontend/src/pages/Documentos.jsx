@@ -216,12 +216,7 @@ export default function Documentos() {
 
   const abrirRevisionEnPestanas = (tarea) => {
     const prefijo = location.pathname.startsWith('/admin/') ? '/admin/documentos' : '/documentos';
-    window.open(`${prefijo}/${tarea.id}/informe`, '_blank', 'noopener');
     window.open(`${prefijo}/${tarea.id}/valorizacion`, '_blank', 'noopener');
-  };
-
-  const abrirEditorWord = (tarea) => {
-    const prefijo = location.pathname.startsWith('/admin/') ? '/admin/documentos' : '/documentos';
     window.open(`${prefijo}/${tarea.id}/word`, '_blank', 'noopener');
   };
 
@@ -284,10 +279,7 @@ export default function Documentos() {
                   <td>{tarea.tieneTableros ? (
                     <div className="acciones-informe-pendiente">
                       <button className="btn btn-primario boton-revisar-informe" onClick={() => abrirRevisionEnPestanas(tarea)}>
-                        <Pencil size={15} /> Revisar en pestañas
-                      </button>
-                      <button className="btn btn-secundario" onClick={() => abrirEditorWord(tarea)}>
-                        <FileText size={15} /> Editar Word
+                        <Pencil size={15} /> Revisar
                       </button>
                     </div>
                   ) : <span title="La tarea terminó, pero todavía no hay tableros recibidos en el servidor.">
