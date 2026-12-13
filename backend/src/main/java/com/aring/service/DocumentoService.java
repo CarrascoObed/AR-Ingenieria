@@ -1763,7 +1763,9 @@ public class DocumentoService {
         anchoTabla.setW(BigInteger.valueOf(10800));
         anchoTabla.setType(STTblWidth.DXA);
         propiedadesTabla.addNewTblLayout().setType(STTblLayoutType.FIXED);
-        CTTblGrid gridTabla = tabla.getCTTbl().getTblGrid();
+        CTTblGrid gridTabla = tabla.getCTTbl().isSetTblGrid()
+                ? tabla.getCTTbl().getTblGrid()
+                : tabla.getCTTbl().addNewTblGrid();
         for (int columna = 0; columna < gridTabla.sizeOfGridColArray(); columna++) {
             gridTabla.removeGridCol(0);
         }
