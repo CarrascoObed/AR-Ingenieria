@@ -261,7 +261,7 @@ export default function Documentos() {
       {error && <div className="error-banner">{error}</div>}
       {pestanasBloqueadas && <div className="error-banner" role="alert">
         El navegador bloqueó la pestaña. Permite ventanas emergentes para este sitio o
-        <a href={pestanasBloqueadas.ruta} target="_blank" rel="noreferrer"> abre {pestanasBloqueadas.vista === 'word' ? 'el Word' : 'la valorización'}</a>.
+        <a href={pestanasBloqueadas.ruta} target="_blank" rel="noreferrer"> abre {pestanasBloqueadas.vista === 'valorizacion' ? 'la valorización' : pestanasBloqueadas.vista === 'vista' ? 'la vista del informe' : 'el Informe'}</a>.
       </div>}
 
       <section className="tarjeta-documento">
