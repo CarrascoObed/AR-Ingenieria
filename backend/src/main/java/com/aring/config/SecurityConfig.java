@@ -45,6 +45,8 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/login").permitAll()
+                        .requestMatchers("/api/documentos/tareas/*/revision/word/archivo",
+                                "/api/documentos/tareas/*/revision/word/callback").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex
                         // 401 (no 403) cuando la petición no está autenticada, p. ej.

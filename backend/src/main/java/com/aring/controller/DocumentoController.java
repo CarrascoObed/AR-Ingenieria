@@ -28,6 +28,8 @@ import java.time.format.DateTimeFormatter;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.List;
+import java.util.Map;
+import jakarta.servlet.http.HttpServletRequest;
 
 @RestController
 @RequestMapping("/api/documentos")
@@ -179,6 +181,41 @@ public class DocumentoController {
                 .contentType(MediaType.APPLICATION_PDF)
                 .contentLength(pdf.length)
                 .body(pdf);
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @GetMapping("/tareas/{tareaId}/revision/word/editor-config")
+    public Map<String, Object> configuracionEditorWord(@PathVariable Long tareaId) {
+        return revisionInformeService.configuracionEditorWord(tareaId, "http://frontend/api");
+    }
+
+    @GetMapping("/tareas/{tareaId}/revision/word/archivo")
+    public ResponseEntity<byte[]> archivoBorradorWord(@PathVariable Long tareaId,
+                                                       @RequestParam String token) {
+        byte[] bytes = revisionInformeService.archivoBorradorWord(tareaId, token);
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .contentType(MediaType.parseMediaType(WORD_MEDIA_TYPE)).contentLength(bytes.length).body(bytes);
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @GetMapping("/tareas/{tareaId}/revision/word/descargar")
+    public ResponseEntity<byte[]> descargarBorradorWord(@PathVariable Long tareaId) {
+        byte[] bytes = revisionInformeService.descargarBorradorWord(tareaId);
+        String nombre = nombreArchivoDefinitivo(documentoService.datosArchivoTarea(tareaId), tareaId);
+        return descargar(bytes, nombre.replace(".docx", "-borrador.docx"), WORD_MEDIA_TYPE);
+    }
+
+    @PostMapping("/tareas/{tareaId}/revision/word/callback")
+    public Map<String, Object> callbackEditorWord(@PathVariable Long tareaId, @RequestParam String token,
+            @RequestBody Map<String, Object> callback, HttpServletRequest request) {
+        return revisionInformeService.callbackEditorWord(tareaId, token, request.getHeader("Authorization"), callback);
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @PostMapping("/tareas/{tareaId}/revision/word/actualizar")
+    public ResponseEntity<Void> actualizarBorradorWord(@PathVariable Long tareaId) {
+        revisionInformeService.regenerarBorradorWord(tareaId);
+        return ResponseEntity.noContent().build();
     }
 
     @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")

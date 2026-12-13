@@ -9,7 +9,6 @@ import com.aring.model.InformeTablero;
 import com.aring.model.MedicionTablero;
 import com.aring.model.ObservacionTablero;
 import com.aring.dto.FilaValorizacionDto;
-import com.aring.dto.CorreccionTextoInformeDto;
 import com.aring.model.Tarea;
 import com.aring.model.Tecnico;
 import com.aring.model.TipoTablero;
@@ -42,11 +41,14 @@ import org.apache.poi.xwpf.usermodel.XWPFRun;
 import org.apache.poi.xwpf.usermodel.XWPFTable;
 import org.apache.poi.xwpf.usermodel.XWPFTableCell;
 import org.apache.poi.xwpf.usermodel.XWPFTableRow;
+import org.apache.poi.xwpf.usermodel.XWPFStyle;
 import org.apache.poi.util.Units;
 import org.apache.poi.wp.usermodel.HeaderFooterType;
 import org.apache.poi.xwpf.usermodel.XWPFFooter;
 import org.apache.poi.xwpf.usermodel.XWPFHeader;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTBorder;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTLanguage;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTRPr;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTR;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTShd;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTPageMar;
@@ -620,13 +622,6 @@ public class DocumentoService {
     @Transactional(readOnly = true)
     public InformeTarea informeTareaWord(Long tareaId, List<FilaValorizacionDto> filasValorizacion,
                                          String informacionAdicional) {
-        return informeTareaWord(tareaId, filasValorizacion, informacionAdicional, List.of());
-    }
-
-    @Transactional(readOnly = true)
-    public InformeTarea informeTareaWord(Long tareaId, List<FilaValorizacionDto> filasValorizacion,
-                                         String informacionAdicional,
-                                         List<CorreccionTextoInformeDto> correcciones) {
         Tarea tarea = tareaRepository.findById(tareaId)
                 .orElseThrow(() -> new ApiException("La tarea no existe.",
                         org.springframework.http.HttpStatus.NOT_FOUND));
@@ -638,7 +633,6 @@ public class DocumentoService {
         byte[] documento = generarInformeWord(List.of(tarea), Map.of(tarea.getId(), filasValorizacion == null
                         ? List.of() : List.copyOf(filasValorizacion)), filasValorizacion != null,
                         Map.of(tarea.getId(), informacionAdicional == null ? "" : informacionAdicional));
-        documento = aplicarCorreccionesTexto(documento, correcciones);
         return new InformeTarea(
                 documento,
                 new DatosArchivoTarea(
@@ -647,67 +641,6 @@ public class DocumentoService {
                         tarea.getFechaCreacion(),
                         tarea.getFechaInicio(),
                         tarea.getFechaFin()));
-    }
-
-    /** Reemplaza el texto señalado, conservando la estructura y el formato del documento. */
-    private byte[] aplicarCorreccionesTexto(byte[] original, List<CorreccionTextoInformeDto> correcciones) {
-        if (correcciones == null || correcciones.isEmpty()) return original;
-        try (XWPFDocument document = new XWPFDocument(new ByteArrayInputStream(original));
-             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            for (XWPFParagraph paragraph : document.getParagraphs()) {
-                aplicarCorreccionesParrafo(paragraph, correcciones);
-            }
-            for (XWPFTable table : document.getTables()) aplicarCorreccionesTabla(table, correcciones);
-            document.write(out);
-            return out.toByteArray();
-        } catch (Exception e) {
-            throw new ApiException("No se pudieron aplicar las correcciones de texto al informe.",
-                    org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR);
-        }
-    }
-
-    private void aplicarCorreccionesTabla(XWPFTable table, List<CorreccionTextoInformeDto> correcciones) {
-        for (XWPFTableRow row : table.getRows()) {
-            for (XWPFTableCell cell : row.getTableCells()) {
-                for (XWPFParagraph paragraph : cell.getParagraphs()) {
-                    aplicarCorreccionesParrafo(paragraph, correcciones);
-                }
-                for (XWPFTable tablaAnidada : cell.getTables()) aplicarCorreccionesTabla(tablaAnidada, correcciones);
-            }
-        }
-    }
-
-    private void aplicarCorreccionesParrafo(XWPFParagraph paragraph,
-                                             List<CorreccionTextoInformeDto> correcciones) {
-        String texto = paragraph.getText();
-        if (texto == null || texto.isBlank()) return;
-        List<XWPFRun> runs = paragraph.getRuns();
-        if (runs.size() == 1) {
-            XWPFRun run = runs.get(0);
-            String original = run.getText(0);
-            String corregido = reemplazarTexto(original, correcciones);
-            if (original != null && !corregido.equals(original)) run.setText(corregido, 0);
-        } else {
-            // En párrafos con formato mixto, reemplaza dentro de cada fragmento para conservar estilos.
-            for (XWPFRun run : runs) {
-                String original = run.getText(0);
-                if (original == null) continue;
-                String corregido = reemplazarTexto(original, correcciones);
-                if (!corregido.equals(original)) run.setText(corregido, 0);
-            }
-        }
-    }
-
-    private String reemplazarTexto(String texto, List<CorreccionTextoInformeDto> correcciones) {
-        if (texto == null) return "";
-        String corregido = texto;
-        for (CorreccionTextoInformeDto correccion : correcciones) {
-            if (correccion != null && correccion.textoBuscar() != null && !correccion.textoBuscar().isBlank()
-                    && correccion.textoCorregido() != null) {
-                corregido = corregido.replace(correccion.textoBuscar(), correccion.textoCorregido());
-            }
-        }
-        return corregido;
     }
 
     @Transactional(readOnly = true)
@@ -766,12 +699,53 @@ public class DocumentoService {
             }
 
             document.enforceUpdateFields();
+            aplicarIdiomaEspanolChile(document);
             document.write(out);
             return actualizarIndiceConMotorPaginacion(out.toByteArray());
         } catch (Exception e) {
             throw new ApiException("No se pudo generar el archivo Word: " + e,
                     org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR);
         }
+    }
+
+    private void aplicarIdiomaEspanolChile(XWPFDocument document) {
+        XWPFStyle estiloNormal = document.getStyles() == null ? null : document.getStyles().getStyle("Normal");
+        if (estiloNormal != null) {
+            var propiedades = estiloNormal.getCTStyle().isSetRPr()
+                    ? estiloNormal.getCTStyle().getRPr() : estiloNormal.getCTStyle().addNewRPr();
+            establecerIdioma(propiedades);
+        }
+        document.getParagraphs().forEach(this::establecerIdioma);
+        document.getTables().forEach(this::establecerIdioma);
+        document.getHeaderList().forEach(header -> {
+            header.getParagraphs().forEach(this::establecerIdioma);
+            header.getTables().forEach(this::establecerIdioma);
+        });
+        document.getFooterList().forEach(footer -> {
+            footer.getParagraphs().forEach(this::establecerIdioma);
+            footer.getTables().forEach(this::establecerIdioma);
+        });
+    }
+
+    private void establecerIdioma(XWPFParagraph paragraph) {
+        paragraph.getRuns().forEach(run -> {
+            CTRPr propiedades = run.getCTR().isSetRPr() ? run.getCTR().getRPr() : run.getCTR().addNewRPr();
+            establecerIdioma(propiedades);
+        });
+    }
+
+    private void establecerIdioma(XWPFTable table) {
+        table.getRows().forEach(row -> row.getTableCells().forEach(cell -> {
+            cell.getParagraphs().forEach(this::establecerIdioma);
+            cell.getTables().forEach(this::establecerIdioma);
+        }));
+    }
+
+    private void establecerIdioma(CTRPr propiedades) {
+        CTLanguage language = propiedades.isSetLang() ? propiedades.getLang() : propiedades.addNewLang();
+        language.setVal("es-CL");
+        language.setEastAsia("es-CL");
+        language.setBidi("es-CL");
     }
 
     public byte[] convertirDocxAPdf(byte[] docx) {

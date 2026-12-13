@@ -44,15 +44,21 @@ public class RevisionInforme {
     @Column(name = "informacion_adicional", columnDefinition = "text")
     private String informacionAdicional = "";
 
-    @Column(name = "correcciones_json", columnDefinition = "text")
-    private String correccionesJson = "[]";
-
     // Se conserva para leer/migrar informes definitivos creados antes del guardado en disco.
     @Column(name = "informe_final", columnDefinition = "bytea")
     private byte[] informeFinal;
 
     @Column(name = "ruta_archivo", length = 1000)
     private String rutaArchivo;
+
+    @Column(name = "word_borrador_ruta", length = 1000)
+    private String wordBorradorRuta;
+
+    @Column(name = "valorizacion_version")
+    private long valorizacionVersion = 0;
+
+    @Column(name = "word_valorizacion_version")
+    private long wordValorizacionVersion = -1;
 
     @Column(name = "actualizado_en", nullable = false)
     private Instant actualizadoEn = Instant.now();

@@ -28,6 +28,7 @@ services:
       DB_USER: aring
       DB_PASSWORD: aring123
       REPORTS_STORAGE_PATH: /var/lib/aring/informes-ar-ingenieria
+      ONLYOFFICE_JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:?Define ONLYOFFICE_JWT_SECRET in .env}
     volumes:
       - ./informes-ar-ingenieria:/var/lib/aring/informes-ar-ingenieria
     ports:
@@ -44,6 +45,29 @@ services:
       - "3000:80"
     depends_on:
       - backend
+      - documentserver
+
+  documentserver:
+    image: onlyoffice/documentserver:10.0.0
+    container_name: aring-documentserver
+    restart: unless-stopped
+    environment:
+      JWT_ENABLED: "true"
+      JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:?Define ONLYOFFICE_JWT_SECRET in .env}
+      JWT_HEADER: Authorization
+      ALLOW_PRIVATE_IP_ADDRESS: "true"
+      ALLOW_META_IP_ADDRESS: "false"
+    volumes:
+      - aring-office-data:/var/www/onlyoffice/Data
+      - aring-office-log:/var/log/onlyoffice
+      - aring-office-cache:/var/lib/onlyoffice
+      - aring-office-db:/var/lib/postgresql
+    expose:
+      - "80"
 
 volumes:
   aring-pgdata:
+  aring-office-data:
+  aring-office-log:
+  aring-office-cache:
+  aring-office-db:
