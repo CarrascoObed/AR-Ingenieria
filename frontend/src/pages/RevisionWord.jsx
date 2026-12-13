@@ -260,10 +260,15 @@ export default function RevisionWord({ tareaId }) {
       <main className="revision-vista revision-pdf-vista">{pdfUrl && <iframe title="Vista previa del informe Word" src={pdfUrl} />}</main>
     )}
     <footer className="revision-acciones revision-word-acciones">
-      <button className="btn btn-accion-cerrar" disabled={dirty || guardando || actualizando} onClick={cerrarPestana}
-        title={dirty ? 'Guarda o cancela los cambios antes de cerrar.' : undefined}><X size={17}/> Cerrar</button>
       {revision?.informeFinalizado ? (
-        <button className="btn btn-secundario" disabled><Pencil size={17}/> Edición cerrada</button>
+        <button className="btn btn-accion-guardar" disabled><Check size={17}/> Edición cerrada</button>
+      ) : (
+        <button className="btn btn-accion-guardar" disabled={!editando || guardando || !dirty || Boolean(config?.wordDesactualizado)} onClick={guardarCambios}>
+          <Check size={17}/>{guardando ? 'Guardando…' : 'Guardar edición'}
+        </button>
+      )}
+      {revision?.informeFinalizado ? (
+        <button className="btn btn-primario" onClick={descargarDefinitivo}><Download size={17}/> Descargar Word definitivo</button>
       ) : revision?.wordDesactualizado ? (
         <button className="btn btn-accion-editar" disabled={actualizando || guardando} onClick={actualizarDesdeValorizacion}><RefreshCw size={17}/>{actualizando ? 'Actualizando…' : 'Actualizar Word'}</button>
       ) : editando ? (
@@ -271,13 +276,8 @@ export default function RevisionWord({ tareaId }) {
       ) : (
         <button className="btn btn-accion-editar" disabled={cargando || guardando} onClick={iniciarEdicion}><Pencil size={17}/> Editar Word</button>
       )}
-      {revision?.informeFinalizado ? (
-        <button className="btn btn-primario" onClick={descargarDefinitivo}><Download size={17}/> Descargar Word definitivo</button>
-      ) : (
-        <button className="btn btn-accion-guardar" disabled={!editando || guardando || !dirty || Boolean(config?.wordDesactualizado)} onClick={guardarCambios}>
-          <Check size={17}/>{guardando ? 'Guardando…' : 'Guardar edición'}
-        </button>
-      )}
+      <button className="btn btn-accion-cerrar" disabled={dirty || guardando || actualizando} onClick={cerrarPestana}
+        title={dirty ? 'Guarda o cancela los cambios antes de cerrar.' : undefined}><X size={17}/> Cerrar</button>
     </footer>
   </div>;
 }
