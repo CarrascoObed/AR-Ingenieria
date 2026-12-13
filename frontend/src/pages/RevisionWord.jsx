@@ -125,7 +125,7 @@ export default function RevisionWord({ tareaId }) {
     }, 45000);
     cargarApiOffice().then(() => {
       if (!activo || !hostRef.current) return;
-      editorRef.current = new window.DocsAPI.DocEditor(hostRef.current, {
+      editorRef.current = new window.DocsAPI.DocEditor(hostRef.current.id, {
         ...config,
         events: {
           onDocumentStateChange: (event) => setDirty(Boolean(event.data)),
@@ -274,7 +274,7 @@ export default function RevisionWord({ tareaId }) {
             <p>La valorización se modificó después de guardar esta versión. Actualiza el borrador para incluir los últimos datos antes de editarlo.</p>
             <button className="btn btn-primario" disabled={actualizando} onClick={actualizarDesdeValorizacion}><RefreshCw size={17}/>{actualizando ? 'Actualizando…' : 'Actualizar Word desde valorización'}</button>
           </section>
-          : <div className="revision-editor-word" ref={hostRef}>
+          : <div id="revision-editor-word" className="revision-editor-word" ref={hostRef}>
             {!editorListo && !editorError && <div className="revision-editor-cargando">Cargando Word…</div>}
           </div>}
       </>
