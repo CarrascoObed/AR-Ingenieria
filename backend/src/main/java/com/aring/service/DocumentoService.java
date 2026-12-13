@@ -56,6 +56,7 @@ import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTPageSz;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTSectPr;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTblBorders;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTblCellMar;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTblGrid;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTblPr;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTcPr;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STBorder;
@@ -1745,15 +1746,35 @@ public class DocumentoService {
         }
         String[] titulos = {"Piso", "Ubicación", "Descripción", "Tipo", "Tamaño", "Observaciones",
                 "Criticidad", "Valor reparación"};
-        String[] anchos = {"650", "1200", "1900", "850", "800", "2500", "1000", "900"};
+        // Anchos DXA para el área imprimible de la página carta (10.800 twips).
+        // La cuadrícula explícita evita que Word/ONLYOFFICE comprima la tabla
+        // según el contenido de cada celda.
+        int[] anchosTwips = {620, 1450, 1670, 780, 850, 2900, 1120, 1410};
+        String[] anchos = java.util.Arrays.stream(anchosTwips).mapToObj(Integer::toString).toArray(String[]::new);
         XWPFTable tabla = document.createTable(filas.size() + 1, titulos.length);
-        tabla.setWidth("100%");
+        tabla.setWidth("10800");
         tabla.setTableAlignment(TableRowAlign.LEFT);
+        CTTblPr propiedadesTabla = tabla.getCTTbl().getTblPr();
+        propiedadesTabla.addNewTblLayout().setType(STTblLayoutType.FIXED);
+        CTTblGrid gridTabla = tabla.getCTTbl().getTblGrid();
+        for (int columna = 0; columna < gridTabla.sizeOfGridColArray(); columna++) {
+            gridTabla.removeGridCol(0);
+        }
+        for (int ancho : anchosTwips) {
+            gridTabla.addNewGridCol().setW(BigInteger.valueOf(ancho));
+        }
+        CTTblCellMar margenes = propiedadesTabla.addNewTblCellMar();
+        margenes.addNewTop().setW(BigInteger.valueOf(50));
+        margenes.addNewBottom().setW(BigInteger.valueOf(50));
+        margenes.addNewLeft().setW(BigInteger.valueOf(55));
+        margenes.addNewRight().setW(BigInteger.valueOf(55));
+        tabla.getRow(0).getCtRow().addNewTrPr().addNewTblHeader();
         for (int col = 0; col < titulos.length; col++) {
             configurarCeldaTablaCompacta(tabla.getRow(0).getCell(col), titulos[col], "4B2495", "FFFFFF",
                     true, false, anchos[col], 8);
         }
         for (int index = 0; index < filas.size(); index++) {
+            tabla.getRow(index + 1).getCtRow().addNewTrPr().addNewCantSplit();
             FilaValorizacionDto fila = filas.get(index);
             String fondo = switch (fila.criticidad() == null ? "" : fila.criticidad()) {
                 case "GRAVE" -> "FCE4E4";
