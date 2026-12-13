@@ -353,22 +353,22 @@ public class DocumentoService {
                 }
                 Cell valor = row.createCell(7);
                 if (fila.valorReparacion() != null && !fila.valorReparacion().isBlank()) {
-                    BigDecimal monto = new BigDecimal(fila.valorReparacion());
+                    BigDecimal monto = new BigDecimal(fila.valorReparacion())
+                            .setScale(0, java.math.RoundingMode.HALF_UP);
                     valor.setCellValue(monto.doubleValue());
                     subtotal = subtotal.add(monto);
                 } else {
                     valor.setCellValue("");
                 }
                 CellStyle moneda = estiloValorizacion(workbook, fondo, HorizontalAlignment.RIGHT);
-                moneda.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("$#,##0.##"));
+                moneda.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("$#,##0"));
                 valor.setCellStyle(moneda);
             }
 
             int filaTotales = filas.size() + 3;
-            BigDecimal subtotalVisible = subtotal.setScale(0, java.math.RoundingMode.HALF_UP);
             BigDecimal iva = subtotal.multiply(new BigDecimal("0.19")).setScale(0, java.math.RoundingMode.HALF_UP);
-            String[][] totales = {{"Subtotal neto", subtotalVisible.toPlainString()},
-                    {"IVA (19%)", iva.toPlainString()}, {"Total", subtotalVisible.add(iva).toPlainString()}};
+            String[][] totales = {{"Subtotal neto", subtotal.toPlainString()},
+                    {"IVA (19%)", iva.toPlainString()}, {"Total", subtotal.add(iva).toPlainString()}};
             CellStyle totalConcepto = estiloBloqueTotales(workbook, false);
             CellStyle totalMonto = estiloBloqueTotales(workbook, true);
             for (int i = 0; i < totales.length; i++) {
@@ -385,7 +385,7 @@ public class DocumentoService {
                 int filaNota = filaTotales + totales.length + 1;
                 Row encabezadoNota = sheet.createRow(filaNota++);
                 Cell tituloNota = encabezadoNota.createCell(0);
-                tituloNota.setCellValue("Información adicional");
+                tituloNota.setCellValue("Comentarios finales");
                 tituloNota.setCellStyle(encabezado);
                 for (int col = 1; col < 8; col++) encabezadoNota.createCell(col).setCellStyle(encabezado);
                 sheet.addMergedRegion(new CellRangeAddress(filaNota - 1, filaNota - 1, 0, 7));
@@ -1712,7 +1712,7 @@ public class DocumentoService {
                 tituloAdicional.setSpacingAfter(40);
                 XWPFRun runTitulo = tituloAdicional.createRun();
                 runTitulo.setBold(true);
-                runTitulo.setText("Información adicional");
+                runTitulo.setText("Comentarios finales");
                 parrafoCuerpo(document, informacionAdicional);
             }
         } else if (observaciones.isEmpty()) {
@@ -1733,7 +1733,8 @@ public class DocumentoService {
         java.math.BigDecimal subtotal = filas.stream()
                 .map(FilaValorizacionDto::valorReparacion)
                 .filter(valor -> valor != null && !valor.isBlank())
-                .map(valor -> new java.math.BigDecimal(valor.trim()))
+                .map(valor -> new java.math.BigDecimal(valor.trim())
+                        .setScale(0, java.math.RoundingMode.HALF_UP))
                 .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
         java.math.BigDecimal iva = subtotal.multiply(new java.math.BigDecimal("0.19"))
                 .setScale(0, java.math.RoundingMode.HALF_UP);
@@ -1782,9 +1783,12 @@ public class DocumentoService {
                 case "LEVE" -> "E6F4EA";
                 default -> index % 2 == 0 ? "FFFFFF" : "F7F6FC";
             };
+            String valorReparacion = fila.valorReparacion() == null || fila.valorReparacion().isBlank() ? ""
+                    : "$ " + formatoPesos(new java.math.BigDecimal(fila.valorReparacion())
+                    .setScale(0, java.math.RoundingMode.HALF_UP));
             String[] valores = {fila.piso(), fila.ubicacion(), fila.descripcion(), fila.tipoTablero(),
                     fila.tamanioTablero(), fila.observacion(), etiquetaCriticidad(fila.criticidad()),
-                    fila.valorReparacion()};
+                    valorReparacion};
             for (int col = 0; col < valores.length; col++) {
                 configurarCeldaTablaCompacta(tabla.getRow(index + 1).getCell(col), valores[col], fondo,
                         "333333", false, false, anchos[col], 8);

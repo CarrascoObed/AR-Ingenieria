@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, ChevronDown, ChevronUp, Download, FileCheck2, FileSpreadsheet, FileText, History, Pencil, Search, Trash2, X } from 'lucide-react';
 import { api, mensajeError, mensajeErrorBlob } from '../api/client';
 
@@ -75,6 +75,66 @@ function FiltroTexto({ ariaLabel, ...props }) {
   );
 }
 
+const formatoNumeroCLP = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 0 });
+
+function montoEnPesos(valor) {
+  const texto = String(valor ?? '').trim();
+  if (!texto) return 0n;
+  const decimal = texto.match(/^(\d+)(?:\.(\d+))?$/);
+  if (decimal) {
+    const pesos = BigInt(decimal[1]);
+    return decimal[2]?.[0] >= '5' ? pesos + 1n : pesos;
+  }
+  const digitos = texto.replace(/\D/g, '');
+  return digitos ? BigInt(digitos) : 0n;
+}
+
+function textoMontoCLP(valor) {
+  if (String(valor ?? '').trim() === '') return '';
+  const pesos = montoEnPesos(valor);
+  return formatoNumeroCLP.format(pesos);
+}
+
+function CampoMontoCLP({ descripcion, value, onChange }) {
+  const inputRef = useRef(null);
+  const digitosCursor = useRef(null);
+  const valorVisible = textoMontoCLP(value);
+
+  useLayoutEffect(() => {
+    if (digitosCursor.current == null || !inputRef.current) return;
+    const objetivo = digitosCursor.current;
+    let digitos = 0;
+    let posicion = 0;
+    while (posicion < valorVisible.length && digitos < objetivo) {
+      if (/\d/.test(valorVisible[posicion])) digitos += 1;
+      posicion += 1;
+    }
+    inputRef.current.setSelectionRange(posicion, posicion);
+    digitosCursor.current = null;
+  }, [valorVisible]);
+
+  return (
+    <div className="valor-reparacion-celda">
+      <span aria-hidden="true">$</span>
+      <input
+        ref={inputRef}
+        aria-label={`Valor de reparación ${descripcion}`}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        value={valorVisible}
+        placeholder="Escribir valor"
+        onChange={(evento) => {
+          const texto = evento.target.value;
+          const cursor = evento.target.selectionStart ?? texto.length;
+          digitosCursor.current = texto.slice(0, cursor).replace(/\D/g, '').length;
+          onChange(texto.replace(/\D/g, '').slice(0, 15));
+        }}
+      />
+    </div>
+  );
+}
+
 export default function Documentos() {
   const [filtroHistorial, setFiltroHistorial] = useState({
     fechaDesde: '',
@@ -94,6 +154,7 @@ export default function Documentos() {
   const [pantallaRevision, setPantallaRevision] = useState('');
   const [revision, setRevision] = useState(null);
   const [filasEditadas, setFilasEditadas] = useState([]);
+  const [comentariosFinalesEditados, setComentariosFinalesEditados] = useState('');
   const [correccionesEditadas, setCorreccionesEditadas] = useState([]);
   const [vistaPreviaUrl, setVistaPreviaUrl] = useState('');
   const [cargandoRevision, setCargandoRevision] = useState(false);
@@ -161,6 +222,12 @@ export default function Documentos() {
         && (!filtrosDefinitivos.fechaFin || fechaClave(informe.fechaFin) === filtrosDefinitivos.fechaFin);
     });
   }, [informesDefinitivos, filtrosDefinitivos]);
+
+  const resumenMontos = useMemo(() => {
+    const subtotal = filasEditadas.reduce((suma, fila) => suma + montoEnPesos(fila.valorReparacion), 0n);
+    const iva = (subtotal * 19n + 50n) / 100n;
+    return { subtotal, iva, total: subtotal + iva };
+  }, [filasEditadas]);
 
   const descargar = async (ruta, nombreArchivo, params = {}) => {
     setError('');
@@ -246,6 +313,7 @@ export default function Documentos() {
       const { data } = await api.get(`/documentos/tareas/${tarea.id}/revision`);
       setRevision(data);
       setFilasEditadas(data.filas || []);
+      setComentariosFinalesEditados(data.informacionAdicional || '');
       setCorreccionesEditadas(data.correcciones || []);
       await cargarVistaPrevia(tarea.id);
       setPantallaRevision(data.informeFinalizado ? 'definitivo' : 'previa');
@@ -268,6 +336,7 @@ export default function Documentos() {
   const abrirEditor = () => {
     if (revision?.informeFinalizado || revision?.estado === 'FINALIZADO') return;
     setFilasEditadas(revision?.filas || []);
+    setComentariosFinalesEditados(revision?.informacionAdicional || '');
     setPantallaRevision('editor');
   };
 
@@ -300,11 +369,12 @@ export default function Documentos() {
     try {
       const { data } = await api.put(`/documentos/tareas/${tareaSeleccionada.id}/revision`, {
         filas: filasEditadas,
-        informacionAdicional: revision?.informacionAdicional || '',
+        informacionAdicional: comentariosFinalesEditados,
         correcciones: correccionesEditadas,
       });
       setRevision(data);
       setFilasEditadas(data.filas || []);
+      setComentariosFinalesEditados(data.informacionAdicional || '');
       setCorreccionesEditadas(data.correcciones || []);
       await cargarVistaPrevia(tareaSeleccionada.id);
       setPantallaRevision('previa');
@@ -317,6 +387,7 @@ export default function Documentos() {
 
   const cancelarEditor = () => {
     setFilasEditadas(revision?.filas || []);
+    setComentariosFinalesEditados(revision?.informacionAdicional || '');
     setPantallaRevision('previa');
   };
 
@@ -327,9 +398,11 @@ export default function Documentos() {
     try {
       const { data } = await api.put(`/documentos/tareas/${tareaSeleccionada.id}/revision`, {
         filas: filasEditadas,
+        informacionAdicional: comentariosFinalesEditados,
       });
       setRevision(data);
       setFilasEditadas(data.filas || []);
+      setComentariosFinalesEditados(data.informacionAdicional || '');
       await cargarVistaPrevia(tareaSeleccionada.id);
       setPantallaRevision('previa');
     } catch (err) {
@@ -553,12 +626,8 @@ export default function Documentos() {
                               <option value="">Seleccionar</option><option value="GRAVE">Grave</option>
                               <option value="MEDIA">Observación media</option><option value="LEVE">Observación leve</option>
                             </select></td>
-                            <td><div className="valor-reparacion-celda">
-                              <span aria-hidden="true">$</span>
-                              <input aria-label={`Valor de reparación ${fila.descripcion}`} type="number" min="0" step="0.01"
-                                value={fila.valorReparacion || ''} placeholder="Escribir valor"
-                                onChange={(e) => cambiarFila(fila.id, 'valorReparacion', e.target.value)} />
-                            </div></td>
+                            <td><CampoMontoCLP descripcion={fila.descripcion} value={fila.valorReparacion}
+                              onChange={(valor) => cambiarFila(fila.id, 'valorReparacion', valor)} /></td>
                             <td><button className="icono-btn boton-eliminar-fila" title="Eliminar fila" aria-label="Eliminar fila"
                               onClick={() => {
                                 if (window.confirm('¿Eliminar esta observación de la valorización?')) {
@@ -573,6 +642,20 @@ export default function Documentos() {
                     </table>
                   </div>
                   <p className="valorizacion-nota">Los datos del tablero son de solo lectura. Puedes editar observaciones y valores de reparación, asignar criticidad o eliminar filas.</p>
+                  <div className="valorizacion-totales" aria-live="polite" aria-label="Resumen de valorización">
+                    <div><span>Subtotal neto</span><strong>$ {formatoNumeroCLP.format(resumenMontos.subtotal)}</strong></div>
+                    <div><span>IVA (19 %)</span><strong>$ {formatoNumeroCLP.format(resumenMontos.iva)}</strong></div>
+                    <div><span>Total</span><strong>$ {formatoNumeroCLP.format(resumenMontos.total)}</strong></div>
+                  </div>
+                  <div className="valorizacion-informacion-adicional">
+                    <label htmlFor="comentarios-finales-valorizacion">Comentarios finales</label>
+                    <p>Estos comentarios se guardarán y aparecerán en el informe final.</p>
+                    <textarea id="comentarios-finales-valorizacion" maxLength={5000} rows={4}
+                      value={comentariosFinalesEditados}
+                      placeholder="Escriba aquí sus comentarios u observaciones finales..."
+                      onChange={(e) => setComentariosFinalesEditados(e.target.value)} />
+                    <small>{comentariosFinalesEditados.length}/5000 caracteres</small>
+                  </div>
                 </div>
               </main>
               <footer className="revision-acciones">

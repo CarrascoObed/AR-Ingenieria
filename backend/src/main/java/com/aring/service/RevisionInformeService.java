@@ -376,7 +376,7 @@ public class RevisionInformeService {
             if (monto.signum() < 0 || monto.precision() > 15 || monto.scale() > 2) {
                 throw new NumberFormatException("fuera de rango");
             }
-            return monto.stripTrailingZeros().toPlainString();
+            return monto.setScale(0, java.math.RoundingMode.HALF_UP).toPlainString();
         } catch (NumberFormatException e) {
             throw new ApiException("El valor de reparación debe ser un monto numérico no negativo.",
                     HttpStatus.BAD_REQUEST);
