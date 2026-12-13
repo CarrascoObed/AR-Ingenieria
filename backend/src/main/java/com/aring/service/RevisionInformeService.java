@@ -264,6 +264,24 @@ public class RevisionInformeService {
         borrarArchivoRuta(rutaTemporal);
     }
 
+    @Transactional
+    public void cerrarRevisionWord(Long tareaId, String editSessionId) {
+        RevisionInforme revision = revisionRepository.findByTareaIdForUpdate(tareaId)
+                .orElseThrow(() -> new ApiException("No existe la revisión del informe.", HttpStatus.NOT_FOUND));
+        validarSesionEdicion(revision, editSessionId);
+        exigirEditable(revision);
+        if (wordDesactualizado(revision)) {
+            throw new ApiException("El Word está desactualizado. Actualízalo antes de cerrar la revisión.",
+                    HttpStatus.CONFLICT);
+        }
+        String rutaTemporal = revision.getWordEdicionRuta();
+        limpiarSesionEdicion(revision);
+        revision.setWordRevisado(true);
+        revision.setActualizadoEn(Instant.now());
+        revisionRepository.save(revision);
+        borrarArchivoRuta(rutaTemporal);
+    }
+
     private void validarSesionEdicion(RevisionInforme revision, String editSessionId) {
         if (editSessionId == null || !editSessionId.equals(revision.getWordEdicionId())
                 || revision.getWordEdicionRuta() == null) {
@@ -329,6 +347,7 @@ public class RevisionInformeService {
         revision.setWordBorradorRuta(guardarBorradorWord(tarea, generarWordActual(tareaId, revision)));
         revision.setWordValorizacionVersion(revision.getValorizacionVersion());
         revision.setWordPlantillaVersion(VERSION_PLANTILLA_WORD);
+        revision.setWordRevisado(false);
         revision.setActualizadoEn(Instant.now());
         revisionRepository.save(revision);
     }
@@ -443,13 +462,14 @@ public class RevisionInformeService {
                 revision != null && revision.getEstado() == RevisionInforme.Estado.FINALIZADO,
                 revision != null && wordDesactualizado(revision),
                 revision != null && revision.getWordEdicionId() != null,
+                revision != null && revision.isWordRevisado(),
                 filas, revision == null ? "" : texto(revision.getInformacionAdicional()));
     }
 
     @Transactional(readOnly = true)
     public List<ResumenTareaInformeDto> tareasPendientesDeInforme() {
         return listarTareasInforme().stream()
-                .filter(tarea -> tarea.estadoRevision() != RevisionInforme.Estado.FINALIZADO)
+                .filter(tarea -> !RevisionInforme.Estado.FINALIZADO.name().equals(tarea.resumen().estadoRevision()))
                 .map(TareaInformeEstado::resumen)
                 .toList();
     }
@@ -457,7 +477,7 @@ public class RevisionInformeService {
     @Transactional(readOnly = true)
     public List<ResumenTareaInformeDto> informesDefinitivos() {
         return listarTareasInforme().stream()
-                .filter(tarea -> tarea.estadoRevision() == RevisionInforme.Estado.FINALIZADO)
+                .filter(tarea -> RevisionInforme.Estado.FINALIZADO.name().equals(tarea.resumen().estadoRevision()))
                 .map(TareaInformeEstado::resumen)
                 .toList();
     }
@@ -468,10 +488,9 @@ public class RevisionInformeService {
                 Sort.by(Sort.Direction.DESC, "fechaFin").and(Sort.by(Sort.Direction.DESC, "id")));
         if (tareas.isEmpty()) return List.of();
 
-        Map<Long, RevisionInforme.Estado> estados = revisionRepository.findAllByTarea_IdIn(
+        Map<Long, RevisionInforme> revisiones = revisionRepository.findAllByTarea_IdIn(
                         tareas.stream().map(Tarea::getId).toList()).stream()
-                .collect(java.util.stream.Collectors.toMap(
-                        revision -> revision.getTarea().getId(), RevisionInforme::getEstado));
+                .collect(java.util.stream.Collectors.toMap(revision -> revision.getTarea().getId(), revision -> revision));
 
         return tareas.stream().map(tarea -> {
             String nombreTecnico = tarea.getTecnicoCabecera() == null ? "Sin técnico asignado"
@@ -479,12 +498,17 @@ public class RevisionInformeService {
             ResumenTareaInformeDto resumen = new ResumenTareaInformeDto(tarea.getId(), tarea.getCodigo(),
                     tarea.getTipo() == null ? "No especificado" : tarea.getTipo().getEtiqueta(),
                     tarea.getDireccion(), tarea.getNombreRecinto(), nombreTecnico,
-                    tarea.getFechaInicio(), tarea.getFechaFin(), informeRepository.existsByTarea_Id(tarea.getId()));
-            return new TareaInformeEstado(resumen, estados.get(tarea.getId()));
+                    tarea.getFechaInicio(), tarea.getFechaFin(), informeRepository.existsByTarea_Id(tarea.getId()),
+                    revisiones.get(tarea.getId()) == null ? RevisionInforme.Estado.PENDIENTE.name()
+                            : revisiones.get(tarea.getId()).getEstado().name(),
+                    revisiones.get(tarea.getId()) != null && wordDesactualizado(revisiones.get(tarea.getId())),
+                    revisiones.get(tarea.getId()) != null && revisiones.get(tarea.getId()).getWordEdicionId() != null,
+                    revisiones.get(tarea.getId()) != null && revisiones.get(tarea.getId()).isWordRevisado());
+            return new TareaInformeEstado(resumen);
         }).toList();
     }
 
-    private record TareaInformeEstado(ResumenTareaInformeDto resumen, RevisionInforme.Estado estadoRevision) {
+    private record TareaInformeEstado(ResumenTareaInformeDto resumen) {
     }
 
     @Transactional
@@ -535,10 +559,12 @@ public class RevisionInformeService {
         }
         revision.setInformacionAdicional(informacionAdicional);
         revision.setValorizacionVersion(revision.getValorizacionVersion() + 1);
+        revision.setWordRevisado(false);
         revision.setActualizadoEn(Instant.now());
         revisionRepository.save(revision);
         return new RevisionInformeDto(tareaId, revision.getEstado().name(), false,
                 wordDesactualizado(revision), revision.getWordEdicionId() != null,
+                revision.isWordRevisado(),
                 filasGuardadas, informacionAdicional);
     }
 
@@ -550,7 +576,8 @@ public class RevisionInformeService {
                         HttpStatus.CONFLICT));
         if (revision.getEstado() == RevisionInforme.Estado.FINALIZADO
                 && (revision.getRutaArchivo() != null || revision.getInformeFinal() != null)) {
-            return new RevisionInformeDto(tareaId, revision.getEstado().name(), true, false, false, leerFilas(revision),
+            return new RevisionInformeDto(tareaId, revision.getEstado().name(), true, false, false,
+                    revision.isWordRevisado(), leerFilas(revision),
                     texto(revision.getInformacionAdicional()));
         }
         if (revision.getWordEdicionId() != null) {
@@ -563,6 +590,9 @@ public class RevisionInformeService {
         if (wordDesactualizado(revision)) {
             throw new ApiException("El Word está desactualizado respecto de la valorización. Actualízalo y guárdalo antes de generar el definitivo.", HttpStatus.CONFLICT);
         }
+        if (!revision.isWordRevisado()) {
+            throw new ApiException("Abre, revisa y cierra el informe antes de terminar la tarea.", HttpStatus.CONFLICT);
+        }
         byte[] informe = revision.getWordBorradorRuta() != null
                 ? leerBorradorWord(revision.getWordBorradorRuta())
                 : documentoService.informeTareaWord(tareaId, leerFilas(revision),
@@ -573,7 +603,8 @@ public class RevisionInformeService {
         revision.setActualizadoEn(Instant.now());
         revision.setFinalizadoEn(Instant.now());
         revisionRepository.save(revision);
-        return new RevisionInformeDto(tareaId, revision.getEstado().name(), true, false, false, leerFilas(revision),
+        return new RevisionInformeDto(tareaId, revision.getEstado().name(), true, false, false,
+                revision.isWordRevisado(), leerFilas(revision),
                 texto(revision.getInformacionAdicional()));
     }
 

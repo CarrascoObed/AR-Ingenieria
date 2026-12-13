@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Download, FileCheck2, FileSpreadsheet, FileText, History, Pencil, Search } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Download, Eye, FileCheck2, FileSpreadsheet, FileText, History, Pencil, Search } from 'lucide-react';
 import { api, mensajeError, mensajeErrorBlob } from '../api/client';
 import { useLocation } from 'react-router-dom';
 import RevisionValorizacion from './RevisionValorizacion';
@@ -95,6 +95,7 @@ export default function Documentos() {
   const [pestanasBloqueadas, setPestanasBloqueadas] = useState(null);
   const [descargando, setDescargando] = useState('');
   const [progresoDescarga, setProgresoDescarga] = useState(null);
+  const [finalizandoTarea, setFinalizandoTarea] = useState(null);
   const cargandoListasRef = useRef(false);
 
   const cargarListasInformes = useCallback(async ({ silencioso = false } = {}) => {
@@ -130,6 +131,11 @@ export default function Documentos() {
   }, []);
 
   useEffect(() => { cargarListasInformes(); }, [cargarListasInformes]);
+
+  useEffect(() => {
+    const intervalo = window.setInterval(() => cargarListasInformes({ silencioso: true }), 5000);
+    return () => window.clearInterval(intervalo);
+  }, [cargarListasInformes]);
 
   useEffect(() => {
     const actualizarListas = () => cargarListasInformes({ silencioso: true });
@@ -227,7 +233,22 @@ export default function Documentos() {
     }
   };
 
-  const rutaRevision = location.pathname.match(/\/documentos\/(\d+)\/(valorizacion|informe|word)$/);
+  const terminarInforme = async (tarea) => {
+    if (!window.confirm(`¿Generar el informe definitivo de la tarea ${tarea.codigo}? La edición quedará cerrada.`)) return;
+    setFinalizandoTarea(tarea.id);
+    setError('');
+    try {
+      await api.post(`/documentos/tareas/${tarea.id}/revision/finalizar`);
+      await cargarListasInformes({ silencioso: true });
+    } catch (e) {
+      setError(mensajeError(e));
+      await cargarListasInformes({ silencioso: true });
+    } finally {
+      setFinalizandoTarea(null);
+    }
+  };
+
+  const rutaRevision = location.pathname.match(/\/documentos\/(\d+)\/(valorizacion|informe|word|vista)$/);
   if (rutaRevision) return rutaRevision[2] === 'valorizacion'
     ? <RevisionValorizacion tareaId={rutaRevision[1]} />
     : <RevisionWord tareaId={rutaRevision[1]} modo={rutaRevision[2]} />;
@@ -273,7 +294,7 @@ export default function Documentos() {
         <div className="cabecera-lista-informes">
           <div>
             <h3><FileText size={19} /> Informes de tareas finalizadas</h3>
-            <p className="descripcion">Tareas que aún requieren valorización y generación del Word definitivo.</p>
+            <p className="descripcion">Avanza en orden: guarda la valorización, revisa el informe y termina para generar el documento definitivo.</p>
           </div>
           <strong className="contador-informes">{tareasPendientes.length} pendientes</strong>
         </div>
@@ -292,10 +313,19 @@ export default function Documentos() {
                   <td>{tarea.tieneTableros ? (
                     <div className="acciones-informe-pendiente">
                       <button className="btn btn-primario boton-revisar-informe" onClick={() => abrirRevision(tarea, 'valorizacion')}>
-                        <Pencil size={15} /> Revisar valorización
+                        <Pencil size={15} /> Valorización
                       </button>
-                      <button className="btn btn-secundario boton-revisar-informe" onClick={() => abrirRevision(tarea, 'word')}>
-                        <FileText size={15} /> Revisar Word
+                      <button className="btn btn-secundario boton-revisar-informe"
+                        disabled={tarea.estadoRevision !== 'VALORIZACION_GUARDADA' || tarea.wordEdicionAbierta}
+                        title={tarea.estadoRevision !== 'VALORIZACION_GUARDADA' ? 'Guarda primero la valorización.' : tarea.wordEdicionAbierta ? 'Cierra la edición Word que ya está abierta.' : undefined}
+                        onClick={() => abrirRevision(tarea, 'informe')}>
+                        <FileText size={15} /> Informe
+                      </button>
+                      <button className="btn btn-accion-finalizar boton-revisar-informe"
+                        disabled={finalizandoTarea === tarea.id || tarea.estadoRevision !== 'VALORIZACION_GUARDADA' || tarea.wordDesactualizado || tarea.wordEdicionAbierta || !tarea.wordRevisado}
+                        title={!tarea.wordRevisado ? 'Abre, revisa y cierra el Informe antes de terminar.' : tarea.wordDesactualizado ? 'Actualiza y guarda el Word.' : tarea.wordEdicionAbierta ? 'Cierra la edición Word primero.' : undefined}
+                        onClick={() => terminarInforme(tarea)}>
+                        <Check size={15} /> {finalizandoTarea === tarea.id ? 'Terminando…' : 'Terminar'}
                       </button>
                     </div>
                   ) : <span title="La tarea terminó, pero todavía no hay tableros recibidos en el servidor.">

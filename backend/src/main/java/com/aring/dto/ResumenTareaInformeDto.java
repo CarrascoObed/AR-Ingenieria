@@ -11,5 +11,9 @@ public record ResumenTareaInformeDto(
         String nombreTecnico,
         Instant fechaInicio,
         Instant fechaFin,
-        boolean tieneTableros) {
+        boolean tieneTableros,
+        String estadoRevision,
+        boolean wordDesactualizado,
+        boolean wordEdicionAbierta,
+        boolean wordRevisado) {
 }

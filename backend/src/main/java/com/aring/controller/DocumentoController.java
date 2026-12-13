@@ -233,6 +233,13 @@ public class DocumentoController {
     }
 
     @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @PostMapping("/tareas/{tareaId}/revision/word/edicion/cerrar")
+    public ResponseEntity<Void> cerrarRevisionWord(@PathVariable Long tareaId, @RequestParam String sesion) {
+        revisionInformeService.cerrarRevisionWord(tareaId, sesion);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
     @PostMapping("/tareas/{tareaId}/revision/word/actualizar")
     public ResponseEntity<Void> actualizarBorradorWord(@PathVariable Long tareaId,
             @RequestParam(defaultValue = "false") boolean descartarEdicionActiva) {

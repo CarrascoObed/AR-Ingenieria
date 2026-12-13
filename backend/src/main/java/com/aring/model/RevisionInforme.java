@@ -72,6 +72,9 @@ public class RevisionInforme {
     @Column(name = "word_valorizacion_version")
     private long wordValorizacionVersion = -1;
 
+    @Column(name = "word_revisado", nullable = false, columnDefinition = "boolean not null default false")
+    private boolean wordRevisado = false;
+
     // Marca qué versión de la plantilla generó el borrador. Así los archivos
     // persistidos se reconocen como obsoletos después de actualizar el diseño.
     @Column(name = "word_plantilla_version")
