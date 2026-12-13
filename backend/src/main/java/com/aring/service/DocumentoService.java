@@ -1746,12 +1746,12 @@ public class DocumentoService {
             parrafoCuerpo(document, "No se incluyeron observaciones valorizadas.");
             return;
         }
-        String[] titulos = {"Piso", "Ubicación", "Descripción", "Tipo", "Tamaño", "Observaciones",
-                "Criticidad", "Valor reparación"};
+        String[] titulos = {"Piso", "Ubicación", "Activo", "Tipo", "Tamaño", "Hallazgo / trabajo",
+                "Criticidad", "Valor"};
         // Anchos DXA para el área imprimible carta (10.800 twips). Definirlos
         // tanto en tblGrid como en cada tcW evita que Word/ONLYOFFICE colapse
         // la tabla y apile los títulos letra por letra.
-        int[] anchosTwips = {650, 1400, 1750, 850, 800, 2750, 1150, 1450};
+        int[] anchosTwips = {650, 1550, 1800, 750, 800, 2700, 1200, 1350};
         String[] anchos = java.util.Arrays.stream(anchosTwips).mapToObj(Integer::toString).toArray(String[]::new);
         XWPFTable tabla = document.createTable(filas.size() + 1, titulos.length);
         tabla.setWidth("10800");
@@ -1767,7 +1767,7 @@ public class DocumentoService {
         if (gridTabla == null) {
             gridTabla = tabla.getCTTbl().addNewTblGrid();
         }
-        for (int columna = 0; columna < gridTabla.sizeOfGridColArray(); columna++) {
+        while (gridTabla.sizeOfGridColArray() > 0) {
             gridTabla.removeGridCol(0);
         }
         for (int ancho : anchosTwips) {
