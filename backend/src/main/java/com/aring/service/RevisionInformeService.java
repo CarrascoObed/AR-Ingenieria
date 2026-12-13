@@ -52,6 +52,7 @@ import org.springframework.web.client.RestClientException;
 @Service
 public class RevisionInformeService {
 
+    private static final long VERSION_PLANTILLA_WORD = 2L;
     private static final TypeReference<List<FilaValorizacionDto>> FILAS_TYPE = new TypeReference<>() { };
     private static final ZoneId ZONA_CHILE = ZoneId.of("America/Santiago");
     private static final DateTimeFormatter NOMBRE_MES = DateTimeFormatter.ofPattern("MMMM", new Locale("es", "CL"));
@@ -95,9 +96,11 @@ public class RevisionInformeService {
             byte[] docx = generarWordActual(tareaId, revision);
             revision.setWordBorradorRuta(guardarBorradorWord(tarea, docx));
             revision.setWordValorizacionVersion(revision.getValorizacionVersion());
+            revision.setWordPlantillaVersion(VERSION_PLANTILLA_WORD);
         }
-        if (revision.getWordValorizacionVersion() != revision.getValorizacionVersion()) {
+        if (wordDesactualizado(revision)) {
             return Map.of("wordDesactualizado", true,
+                    "plantillaDesactualizada", !plantillaVigente(revision),
                     "versionValorizacion", revision.getValorizacionVersion());
         }
 
@@ -243,6 +246,7 @@ public class RevisionInformeService {
         byte[] contenido = leerBorradorWord(rutaTemporal);
         revision.setWordBorradorRuta(guardarBorradorWord(revision.getTarea(), contenido));
         revision.setWordValorizacionVersion(revision.getValorizacionVersion());
+        revision.setWordPlantillaVersion(VERSION_PLANTILLA_WORD);
         revision.setActualizadoEn(Instant.now());
         // Mantener la sesión y la instancia de ONLYOFFICE abiertas permite
         // guardar varias veces sin volver a descargar e inicializar el Word.
@@ -314,6 +318,7 @@ public class RevisionInformeService {
         }
         revision.setWordBorradorRuta(guardarBorradorWord(tarea, generarWordActual(tareaId, revision)));
         revision.setWordValorizacionVersion(revision.getValorizacionVersion());
+        revision.setWordPlantillaVersion(VERSION_PLANTILLA_WORD);
         revision.setActualizadoEn(Instant.now());
         revisionRepository.save(revision);
     }
@@ -381,6 +386,17 @@ public class RevisionInformeService {
                 : documentoService.informeTareaWord(tareaId).bytes();
     }
 
+    private boolean plantillaVigente(RevisionInforme revision) {
+        return revision.getWordPlantillaVersion() != null
+                && revision.getWordPlantillaVersion() == VERSION_PLANTILLA_WORD;
+    }
+
+    private boolean wordDesactualizado(RevisionInforme revision) {
+        return revision.getWordBorradorRuta() != null
+                && (!plantillaVigente(revision)
+                || revision.getWordValorizacionVersion() != revision.getValorizacionVersion());
+    }
+
     private String guardarBorradorWord(Tarea tarea, byte[] bytes) {
         Path carpeta = directorioInformes.resolve("borradores-word").normalize();
         Path destino = carpeta.resolve(tarea.getId() + "-revision.docx").normalize();
@@ -415,8 +431,7 @@ public class RevisionInformeService {
         return new RevisionInformeDto(tareaId,
                 revision == null ? RevisionInforme.Estado.PENDIENTE.name() : revision.getEstado().name(),
                 revision != null && revision.getEstado() == RevisionInforme.Estado.FINALIZADO,
-                revision != null && revision.getWordBorradorRuta() != null
-                        && revision.getWordValorizacionVersion() != revision.getValorizacionVersion(),
+                revision != null && wordDesactualizado(revision),
                 filas, revision == null ? "" : texto(revision.getInformacionAdicional()));
     }
 
@@ -531,8 +546,7 @@ public class RevisionInformeService {
         if (revision.getEstado() != RevisionInforme.Estado.VALORIZACION_GUARDADA) {
             throw new ApiException("Guarda la valorización antes de generar el informe.", HttpStatus.CONFLICT);
         }
-        if (revision.getWordBorradorRuta() != null
-                && revision.getWordValorizacionVersion() != revision.getValorizacionVersion()) {
+        if (wordDesactualizado(revision)) {
             throw new ApiException("El Word está desactualizado respecto de la valorización. Actualízalo y guárdalo antes de generar el definitivo.", HttpStatus.CONFLICT);
         }
         byte[] informe = revision.getWordBorradorRuta() != null
@@ -557,11 +571,8 @@ public class RevisionInformeService {
         if (revision != null && revision.getEstado() == RevisionInforme.Estado.FINALIZADO
                 && (revision.getRutaArchivo() != null || revision.getInformeFinal() != null)) {
             word = leerInformeFinal(revision);
-        } else if (revision != null && revision.getEstado() == RevisionInforme.Estado.VALORIZACION_GUARDADA
-                && revision.getWordBorradorRuta() != null
-                && revision.getWordValorizacionVersion() != revision.getValorizacionVersion()) {
-            word = documentoService.informeTareaWord(tareaId, leerFilas(revision),
-                    texto(revision.getInformacionAdicional())).bytes();
+        } else if (revision != null && wordDesactualizado(revision)) {
+            word = generarWordActual(tareaId, revision);
         } else if (revision != null && revision.getWordBorradorRuta() != null) {
             word = leerBorradorWord(revision.getWordBorradorRuta());
         } else if (revision != null && revision.getEstado() == RevisionInforme.Estado.VALORIZACION_GUARDADA) {

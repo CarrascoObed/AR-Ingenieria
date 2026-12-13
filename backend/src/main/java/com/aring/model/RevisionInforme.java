@@ -72,6 +72,11 @@ public class RevisionInforme {
     @Column(name = "word_valorizacion_version")
     private long wordValorizacionVersion = -1;
 
+    // Marca qué versión de la plantilla generó el borrador. Así los archivos
+    // persistidos se reconocen como obsoletos después de actualizar el diseño.
+    @Column(name = "word_plantilla_version")
+    private Long wordPlantillaVersion = 0L;
+
     @Column(name = "actualizado_en", nullable = false)
     private Instant actualizadoEn = Instant.now();
 

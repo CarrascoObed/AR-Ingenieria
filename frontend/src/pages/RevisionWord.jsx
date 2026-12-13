@@ -231,7 +231,7 @@ export default function RevisionWord({ tareaId }) {
   };
 
   const actualizarDesdeValorizacion = async () => {
-    if (!window.confirm('Esto reemplazará el borrador Word por la versión generada desde la valorización. ¿Continuar?')) return;
+    if (!window.confirm('Esto reemplazará el borrador Word guardado por una versión nueva generada desde la plantilla y la valorización actuales. Los cambios editados previamente en el borrador no se conservarán. ¿Continuar?')) return;
     setActualizando(true);
     setError('');
     try {
@@ -267,6 +267,9 @@ export default function RevisionWord({ tareaId }) {
       </span>
     </header>
     {error && <div className="error-banner" role="alert">{error}</div>}
+    {!editando && revision?.wordDesactualizado && <div className="revision-alerta-stale" role="status">
+      El borrador guardado fue creado con una versión anterior del informe o de la valorización. Pulsa <strong>Actualizar Word</strong> para regenerarlo.
+    </div>}
     {cargando ? <p className="revision-cargando">Cargando documento…</p> : editando ? (
       <>
         {config?.wordDesactualizado
