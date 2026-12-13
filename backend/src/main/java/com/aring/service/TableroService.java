@@ -63,6 +63,15 @@ public class TableroService {
             }
         }
 
+        String nombreNormalizado = normalizarDescripcion(request.getDescripcion());
+        boolean nombreYaExiste = informeTableroRepository.findAllByTareaIdOrderByFechaCreacionAscIdAsc(tareaId).stream()
+                .anyMatch(tablero -> normalizarDescripcion(tablero.getDescripcion()).equals(nombreNormalizado));
+        if (nombreYaExiste && !request.isDuplicateNameConfirmed()) {
+            throw new ApiException(
+                    "Ya existe un tablero con ese nombre en esta tarea. Confirma la creación o cambia el nombre.",
+                    HttpStatus.CONFLICT);
+        }
+
         if (tarea.getEstado() != com.aring.model.EstadoTarea.EN_PROCESO) {
             throw new ApiException("Solo se pueden guardar tableros mientras la tarea está en proceso.", HttpStatus.CONFLICT);
         }
@@ -127,6 +136,14 @@ public class TableroService {
         tarea.setTablerosRealizados(tarea.getTablerosRealizados() + 1);
         tareaRepository.save(tarea);
         return InformeTableroDto.from(informe);
+    }
+
+    private String normalizarDescripcion(String descripcion) {
+        if (descripcion == null) return "";
+        return java.text.Normalizer.normalize(descripcion.trim(), java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "")
+                .replaceAll("\\s+", " ")
+                .toLowerCase(java.util.Locale.ROOT);
     }
 
     /** Actualiza un informe existente en su mismo registro, conservando su fecha y orden original. */

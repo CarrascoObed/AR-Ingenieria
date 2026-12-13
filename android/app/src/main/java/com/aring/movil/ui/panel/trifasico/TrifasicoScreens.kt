@@ -131,7 +131,7 @@ fun TrifasicoRegistroScreen(
             confirmButton = {
                 Button(onClick = {
                     nombreDuplicadoConfirmado = normalizarNombre(nombreDuplicadoDetectado)
-                    vm.marcarDuplicado()
+                    vm.marcarDuplicado(nombreDuplicadoDetectado)
                     nombreDuplicadoDetectado = ""
                 }, colors = ButtonDefaults.buttonColors(containerColor = NaranjaAccion)) {
                     Text("Continuar")

@@ -38,6 +38,7 @@ import com.aring.movil.camera.PhotoBus
 import com.aring.movil.data.TableroExistente
 import com.aring.movil.data.Tecnico
 import com.aring.movil.data.OfflineSync
+import com.aring.movil.data.ApiService
 import com.aring.movil.data.panel.TableroDraftStore
 import com.aring.movil.data.panel.MonofasicoState
 import com.aring.movil.data.panel.TrifasicoState
@@ -170,7 +171,7 @@ fun TableroFlujo(
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    val nombresServidor = emptyList<TableroExistente>()
+    var nombresServidor by remember(tareaId) { mutableStateOf(emptyList<TableroExistente>()) }
     var sub by rememberSaveable(tareaId, tipo, inspectionId, stateSaver = SubPantallaSaver) {
         mutableStateOf<SubPantalla>(etapaDesdeNumero(TableroDraftStore.cargarEtapa(tareaId, tipo, inspectionId)))
     }
@@ -181,6 +182,10 @@ fun TableroFlujo(
         // apareciendo en la lista aunque el usuario salga antes de completar el flujo.
         if (tipo == TYPE_TRIFASICO) TableroDraftStore.guardarTrifasico(tareaId, trifasicoState, inspectionId)
         else TableroDraftStore.guardarMonofasico(tareaId, monofasicoState, inspectionId)
+    }
+
+    LaunchedEffect(tareaId) {
+        nombresServidor = runCatching { ApiService.nombresTableros(tareaId) }.getOrDefault(emptyList())
     }
 
     LaunchedEffect(tareaId, inspectionId, tipo, trifasicoChangeVersion, monofasicoChangeVersion) {

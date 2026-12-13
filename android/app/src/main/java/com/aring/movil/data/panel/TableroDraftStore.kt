@@ -221,10 +221,20 @@ object TableroDraftStore {
     private fun firmaRegistro(tipo: String, descripcion: String, ubicacion: String, nivel: String, tamanio: String): String =
         listOf(tipo, descripcion, ubicacion, nivel, tamanio).joinToString("|") { normalizarDescripcion(it) }
 
-    fun marcarDuplicado(tareaId: Int, tipo: String, inspectionId: String) {
+    fun marcarDuplicado(tareaId: Int, tipo: String, inspectionId: String, descripcion: String) {
         val storageKey = key(tareaId, tipo, inspectionId)
         val json = prefs.getString(storageKey, null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return
-        prefs.edit().putString(storageKey, json.put("duplicateConfirmed", true).toString()).apply()
+        prefs.edit().putString(storageKey, json
+            .put("duplicateConfirmed", true)
+            .put("duplicateConfirmedName", normalizarDescripcion(descripcion))
+            .toString()).apply()
+    }
+
+    fun duplicadoConfirmadoParaNombre(tareaId: Int, tipo: String, inspectionId: String, descripcion: String): Boolean {
+        val raw = prefs.getString(key(tareaId, tipo, inspectionId), null) ?: return false
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return false
+        return json.optBoolean("duplicateConfirmed") &&
+            json.optString("duplicateConfirmedName") == normalizarDescripcion(descripcion)
     }
 
     fun marcarSincronizado(tareaId: Int, tecnicoId: Int, tipo: String, inspectionId: String) {
@@ -297,6 +307,7 @@ object TableroDraftStore {
             .put("finished", st.finished || yaTerminado)
             .put("createdAt", anterior?.optLong("createdAt")?.takeIf { it > 0 } ?: siguienteOrdenCreacion(tareaId, tecnicoId))
             .put("duplicateConfirmed", anterior?.optBoolean("duplicateConfirmed") == true)
+            .put("duplicateConfirmedName", anterior?.optString("duplicateConfirmedName").orEmpty())
             .put("serverSynced", anterior?.optBoolean("serverSynced") == true)
         prefs.getString(sessionKey(tareaId, tecnicoId), null)?.let { json.put("taskSession", it) }
         if (fechaFinalizacion != null) json.put("finishedAt", fechaFinalizacion)
@@ -326,6 +337,7 @@ object TableroDraftStore {
             .put("finished", st.finished || yaTerminado)
             .put("createdAt", anterior?.optLong("createdAt")?.takeIf { it > 0 } ?: siguienteOrdenCreacion(tareaId, tecnicoId))
             .put("duplicateConfirmed", anterior?.optBoolean("duplicateConfirmed") == true)
+            .put("duplicateConfirmedName", anterior?.optString("duplicateConfirmedName").orEmpty())
             .put("serverSynced", anterior?.optBoolean("serverSynced") == true)
         prefs.getString(sessionKey(tareaId, tecnicoId), null)?.let { json.put("taskSession", it) }
         if (fechaFinalizacion != null) json.put("finishedAt", fechaFinalizacion)

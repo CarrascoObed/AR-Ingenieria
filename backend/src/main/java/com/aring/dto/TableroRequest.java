@@ -38,6 +38,8 @@ public class TableroRequest {
 
     private String clientOperationId;
 
+    private boolean duplicateNameConfirmed;
+
     private Instant fechaRealizacion;
 
     private List<MedicionRequest> mediciones = new ArrayList<>();

@@ -57,7 +57,9 @@ class TrifasicoViewModel(private val tareaId: Int, private val inspectionId: Str
         descripcion = state.value.registration.descripcion
     )
 
-    fun marcarDuplicado() = TableroDraftStore.marcarDuplicado(tareaId, com.aring.movil.data.panel.TYPE_TRIFASICO, inspectionId)
+    fun marcarDuplicado(descripcion: String) = TableroDraftStore.marcarDuplicado(
+        tareaId, com.aring.movil.data.panel.TYPE_TRIFASICO, inspectionId, descripcion
+    )
 
     fun setUbicacion(value: String) =
         cambiar { it.copy(registration = it.registration.copy(ubicacion = value)) }

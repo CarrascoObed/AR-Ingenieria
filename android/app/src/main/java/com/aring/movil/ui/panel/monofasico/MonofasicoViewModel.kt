@@ -55,7 +55,9 @@ class MonofasicoViewModel(private val tareaId: Int, private val inspectionId: St
         descripcion = state.value.registration.descripcion
     )
 
-    fun marcarDuplicado() = TableroDraftStore.marcarDuplicado(tareaId, com.aring.movil.data.panel.TYPE_MONOFASICO, inspectionId)
+    fun marcarDuplicado(descripcion: String) = TableroDraftStore.marcarDuplicado(
+        tareaId, com.aring.movil.data.panel.TYPE_MONOFASICO, inspectionId, descripcion
+    )
 
     fun setUbicacion(value: String) =
         cambiar { it.copy(registration = it.registration.copy(ubicacion = value)) }
