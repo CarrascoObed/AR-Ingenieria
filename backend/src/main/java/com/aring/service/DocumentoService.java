@@ -742,7 +742,11 @@ public class DocumentoService {
     }
 
     private void establecerIdioma(CTRPr propiedades) {
-        CTLanguage language = propiedades.isSetLang() ? propiedades.getLang() : propiedades.addNewLang();
+        // En la versión de XMLBeans incluida por POI 5.2.5, `lang` se expone
+        // como arreglo aunque el documento normalmente contenga un solo valor.
+        CTLanguage language = propiedades.sizeOfLangArray() > 0
+                ? propiedades.getLangArray(0)
+                : propiedades.addNewLang();
         language.setVal("es-CL");
         language.setEastAsia("es-CL");
         language.setBidi("es-CL");
