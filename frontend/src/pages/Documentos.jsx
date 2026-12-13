@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Download, FileCheck2, FileSpreadsheet, FileText, History, Pencil, Search } from 'lucide-react';
 import { api, mensajeError, mensajeErrorBlob } from '../api/client';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import RevisionValorizacion from './RevisionValorizacion';
 import RevisionWord from './RevisionWord';
 
@@ -80,6 +80,7 @@ function FiltroTexto({ ariaLabel, ...props }) {
 
 export default function Documentos() {
   const location = useLocation();
+  const navigate = useNavigate();
   const [filtroHistorial, setFiltroHistorial] = useState({
     fechaDesde: '',
     fechaHasta: '',
@@ -216,12 +217,22 @@ export default function Documentos() {
 
   const abrirRevisionEnPestanas = (tarea) => {
     const prefijo = location.pathname.startsWith('/admin/') ? '/admin/documentos' : '/documentos';
-    window.open(`${prefijo}/${tarea.id}/valorizacion`, '_blank', 'noopener');
-    window.open(`${prefijo}/${tarea.id}/word`, '_blank', 'noopener');
+    const rutaValorizacion = `${prefijo}/${tarea.id}/valorizacion`;
+    const rutaWord = `${prefijo}/${tarea.id}/word`;
+    const pestanaWord = window.open(rutaWord, '_blank');
+    if (pestanaWord) {
+      pestanaWord.opener = null;
+      sessionStorage.removeItem(`aring-word-popup-blocked-${tarea.id}`);
+    } else {
+      sessionStorage.setItem(`aring-word-popup-blocked-${tarea.id}`, '1');
+    }
+    navigate(rutaValorizacion);
   };
 
   const rutaRevision = location.pathname.match(/\/documentos\/(\d+)\/(valorizacion|informe|word)$/);
-  if (rutaRevision) return rutaRevision[2] === 'valorizacion' ? <RevisionValorizacion /> : <RevisionWord />;
+  if (rutaRevision) return rutaRevision[2] === 'valorizacion'
+    ? <RevisionValorizacion tareaId={rutaRevision[1]} />
+    : <RevisionWord tareaId={rutaRevision[1]} modo={rutaRevision[2]} />;
 
   return (
     <div>

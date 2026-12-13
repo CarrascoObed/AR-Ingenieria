@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Download, FileCheck2, RefreshCw } from 'lucide-react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { api, mensajeError } from '../api/client';
 
 function cargarApiOffice() {
@@ -13,8 +13,7 @@ function cargarApiOffice() {
   });
 }
 
-export default function RevisionWord() {
-  const { tareaId, modo } = useParams();
+export default function RevisionWord({ tareaId, modo }) {
   const navigate = useNavigate();
   const editorRef = useRef(null);
   const hostRef = useRef(null);
