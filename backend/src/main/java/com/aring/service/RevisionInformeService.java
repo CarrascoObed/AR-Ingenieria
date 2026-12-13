@@ -442,6 +442,7 @@ public class RevisionInformeService {
                 revision == null ? RevisionInforme.Estado.PENDIENTE.name() : revision.getEstado().name(),
                 revision != null && revision.getEstado() == RevisionInforme.Estado.FINALIZADO,
                 revision != null && wordDesactualizado(revision),
+                revision != null && revision.getWordEdicionId() != null,
                 filas, revision == null ? "" : texto(revision.getInformacionAdicional()));
     }
 
@@ -495,6 +496,10 @@ public class RevisionInformeService {
             return nueva;
         });
         exigirEditable(revision);
+        if (revision.getWordEdicionId() != null) {
+            throw new ApiException("Cierra la pestaña Word antes de guardar cambios en la valorización.",
+                    HttpStatus.CONFLICT);
+        }
 
         List<FilaValorizacionDto> originales = filasIniciales(tareaId);
         Map<String, FilaValorizacionDto> porId = new HashMap<>();
@@ -533,8 +538,7 @@ public class RevisionInformeService {
         revision.setActualizadoEn(Instant.now());
         revisionRepository.save(revision);
         return new RevisionInformeDto(tareaId, revision.getEstado().name(), false,
-                revision.getWordBorradorRuta() != null
-                        && revision.getWordValorizacionVersion() != revision.getValorizacionVersion(),
+                wordDesactualizado(revision), revision.getWordEdicionId() != null,
                 filasGuardadas, informacionAdicional);
     }
 
@@ -546,7 +550,7 @@ public class RevisionInformeService {
                         HttpStatus.CONFLICT));
         if (revision.getEstado() == RevisionInforme.Estado.FINALIZADO
                 && (revision.getRutaArchivo() != null || revision.getInformeFinal() != null)) {
-            return new RevisionInformeDto(tareaId, revision.getEstado().name(), true, false, leerFilas(revision),
+            return new RevisionInformeDto(tareaId, revision.getEstado().name(), true, false, false, leerFilas(revision),
                     texto(revision.getInformacionAdicional()));
         }
         if (revision.getWordEdicionId() != null) {
@@ -569,7 +573,7 @@ public class RevisionInformeService {
         revision.setActualizadoEn(Instant.now());
         revision.setFinalizadoEn(Instant.now());
         revisionRepository.save(revision);
-        return new RevisionInformeDto(tareaId, revision.getEstado().name(), true, false, leerFilas(revision),
+        return new RevisionInformeDto(tareaId, revision.getEstado().name(), true, false, false, leerFilas(revision),
                 texto(revision.getInformacionAdicional()));
     }
 

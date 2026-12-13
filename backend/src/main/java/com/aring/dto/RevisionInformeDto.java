@@ -5,6 +5,7 @@ public record RevisionInformeDto(
         String estado,
         boolean informeFinalizado,
         boolean wordDesactualizado,
+        boolean wordEdicionAbierta,
         java.util.List<FilaValorizacionDto> filas,
         String informacionAdicional) {
 }

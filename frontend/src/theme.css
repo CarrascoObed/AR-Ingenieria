@@ -1552,6 +1552,8 @@ input, select, textarea {
 .revision-sin-guardar { color: #a52f36; background: #fdebed; }
 .revision-alerta-stale { margin: auto; max-width: 780px; }
 .revision-alerta-stale h2 { color: #a52f36; }
+.revision-flujo-aviso { margin: 8px 18px 0; padding: 10px 14px; border: 1px solid #ead39c; border-radius: 8px; background: #fff7e5; color: #76520c; }
+.revision-flujo-aviso.listo { border-color: #a9d9bd; background: #edf8f1; color: #17633c; }
 .revision-pdf-vista { flex: 1; min-height: 0; }
 .acciones-informe-pendiente { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 
