@@ -244,9 +244,9 @@ public class RevisionInformeService {
         revision.setWordBorradorRuta(guardarBorradorWord(revision.getTarea(), contenido));
         revision.setWordValorizacionVersion(revision.getValorizacionVersion());
         revision.setActualizadoEn(Instant.now());
-        limpiarSesionEdicion(revision);
+        // Mantener la sesión y la instancia de ONLYOFFICE abiertas permite
+        // guardar varias veces sin volver a descargar e inicializar el Word.
         revisionRepository.save(revision);
-        borrarArchivoRuta(rutaTemporal);
     }
 
     @Transactional

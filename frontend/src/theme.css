@@ -307,6 +307,14 @@ input, select, textarea {
   background: var(--rojo-error);
   color: #fff;
 }
+.btn-accion-guardar { background: #198754; color: #fff; box-shadow: 0 3px 10px rgba(25, 135, 84, .24); }
+.btn-accion-guardar:not(:disabled):hover { background: #146c43; box-shadow: 0 5px 14px rgba(25, 135, 84, .3); }
+.btn-accion-finalizar { background: #1769aa; color: #fff; box-shadow: 0 3px 10px rgba(23, 105, 170, .22); }
+.btn-accion-finalizar:not(:disabled):hover { background: #125487; box-shadow: 0 5px 14px rgba(23, 105, 170, .3); }
+.btn-accion-editar { background: #1769aa; color: #fff; box-shadow: 0 3px 10px rgba(23, 105, 170, .22); }
+.btn-accion-editar:not(:disabled):hover { background: #125487; box-shadow: 0 5px 14px rgba(23, 105, 170, .3); }
+.btn-accion-cerrar { background: #fff; color: #596579; border: 1.5px solid #aab3c1; }
+.btn-accion-cerrar:not(:disabled):hover { background: #f0f2f5; }
 
 .btn-chico {
   padding: 7px 12px;
@@ -1518,8 +1526,9 @@ input, select, textarea {
   border-radius: 12px;
   overflow: hidden;
 }
-.revision-editor-word { flex: 1; min-height: 0; background: #fff; }
+.revision-editor-word { position: relative; flex: 1; min-height: 0; background: #fff; }
 .revision-word-pestana .revision-editor-word iframe { border: 0; }
+.revision-editor-cargando { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; color: var(--texto-gris); background: #fff; pointer-events: none; }
 .revision-word-ayuda { padding: 8px 18px 14px; margin: 0; background: #fff; }
 .revision-sin-guardar { color: #a52f36; background: #fdebed; }
 .revision-alerta-stale { margin: auto; max-width: 780px; }
@@ -1724,6 +1733,10 @@ input, select, textarea {
 .valorizacion-informacion-adicional textarea:focus { outline: 2px solid var(--violeta); }
 .valorizacion-vacia { padding: 28px !important; color: var(--texto-gris); text-align: center; }
 .revision-acciones {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  flex-shrink: 0;
   min-height: 76px;
   display: flex;
   justify-content: center;
@@ -1733,6 +1746,7 @@ input, select, textarea {
   padding: 14px 20px;
   background: white;
   border-top: 1px solid var(--borde-suave);
+  box-shadow: 0 -4px 14px rgba(30, 35, 50, .08);
 }
 .revision-cargando {
   flex: 1;

@@ -32,6 +32,7 @@ export default function RevisionWord({ tareaId }) {
   const [pdfUrl, setPdfUrl] = useState('');
   const [revision, setRevision] = useState(null);
   const [editando, setEditando] = useState(false);
+  const [editorListo, setEditorListo] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(true);
@@ -69,31 +70,45 @@ export default function RevisionWord({ tareaId }) {
     });
   }, [tareaId]);
 
-  const cargarRevision = useCallback(async () => {
-    const { data } = await api.get(`/documentos/tareas/${tareaId}/revision`);
-    setRevision(data);
-  }, [tareaId]);
+  const prepararEdicion = useCallback(async () => {
+    const { data } = await api.get(`${rutaApi}/editor-config`);
+    if (data.wordDesactualizado) return data;
+    setConfig(data);
+    setDirty(false);
+    setEditorListo(false);
+    setEditando(true);
+    return data;
+  }, [rutaApi]);
 
-  const cargarVistaPrevia = useCallback(async () => {
+  const cargarDocumento = useCallback(async () => {
     setCargando(true);
     setError('');
     try {
-      await Promise.all([cargarPdf(), cargarRevision()]);
+      const { data: estado } = await api.get(`/documentos/tareas/${tareaId}/revision`);
+      setRevision(estado);
+      if (estado.informeFinalizado || estado.wordDesactualizado) {
+        await cargarPdf();
+        return;
+      }
+      const configuracion = await prepararEdicion();
+      if (configuracion.wordDesactualizado) {
+        setRevision((actual) => ({ ...actual, wordDesactualizado: true }));
+        await cargarPdf();
+      }
     } catch (e) {
       setError(mensajeError(e));
+      try { await cargarPdf(); } catch { /* Conserva el error original en pantalla. */ }
     } finally {
       setCargando(false);
     }
-  }, [cargarPdf, cargarRevision]);
+  }, [cargarPdf, prepararEdicion, tareaId]);
 
   useEffect(() => {
-    cargarVistaPrevia();
+    cargarDocumento();
     return () => {
       editorRef.current?.destroyEditor?.();
     };
-    // Route is loaded once for the selected task; refresh is explicit after save/cancel.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tareaId]);
+  }, [cargarDocumento]);
 
   useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); }, [pdfUrl]);
 
@@ -106,16 +121,25 @@ export default function RevisionWord({ tareaId }) {
         ...config,
         events: {
           onDocumentStateChange: (event) => setDirty(Boolean(event.data)),
+          onDocumentReady: () => setEditorListo(true),
           onError: (event) => setError(`El editor Word informó un error (${event.data?.errorCode ?? 'desconocido'}).`),
         },
       });
-    }).catch(() => setError('No se pudo conectar con el editor Word. Comprueba que ONLYOFFICE esté activo.'));
+    }).catch(() => {
+      setError('No se pudo conectar con el editor Word. Comprueba que ONLYOFFICE esté activo.');
+      if (config.editSessionId) {
+        api.delete(`${rutaApi}/edicion`, { params: { sesion: config.editSessionId } }).catch(() => {});
+      }
+      setEditando(false);
+      setConfig(null);
+      cargarPdf().catch(() => {});
+    });
     return () => {
       activo = false;
       editorRef.current?.destroyEditor?.();
       editorRef.current = null;
     };
-  }, [editando, config]);
+  }, [editando, config, cargarPdf, rutaApi]);
 
   useEffect(() => {
     const warn = (event) => {
@@ -129,42 +153,24 @@ export default function RevisionWord({ tareaId }) {
   }, [editando, dirty]);
 
   const iniciarEdicion = async () => {
+    if (editando && editorRef.current) {
+      hostRef.current?.querySelector('iframe')?.focus();
+      hostRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
     setError('');
     setCargando(true);
     try {
-      const { data } = await api.get(`${rutaApi}/editor-config`);
+      const data = await prepararEdicion();
       if (data.wordDesactualizado) {
         setRevision((actual) => ({ ...actual, wordDesactualizado: true }));
+        await cargarPdf();
         return;
       }
-      setConfig(data);
-      setDirty(false);
-      setEditando(true);
     } catch (e) {
       setError(mensajeError(e));
     } finally {
       setCargando(false);
-    }
-  };
-
-  const cancelarEdicion = async () => {
-    if (dirty && !window.confirm('Se descartarán los cambios de Word que no guardaste. ¿Continuar?')) return;
-    setGuardando(true);
-    setError('');
-    try {
-      if (config?.editSessionId) {
-        await api.delete(`${rutaApi}/edicion`, { params: { sesion: config.editSessionId } });
-      }
-      editorRef.current?.destroyEditor?.();
-      editorRef.current = null;
-      setEditando(false);
-      setConfig(null);
-      setDirty(false);
-      await cargarVistaPrevia();
-    } catch (e) {
-      setError(mensajeError(e));
-    } finally {
-      setGuardando(false);
     }
   };
 
@@ -193,12 +199,8 @@ export default function RevisionWord({ tareaId }) {
       await api.post(`${rutaApi}/edicion/confirmar`, null, {
         params: { sesion: config.editSessionId, version: versionGuardada },
       });
-      editorRef.current?.destroyEditor?.();
-      editorRef.current = null;
-      setEditando(false);
-      setConfig(null);
       setDirty(false);
-      await cargarVistaPrevia();
+      setRevision((actual) => ({ ...actual, wordDesactualizado: false }));
     } catch (e) {
       setError(mensajeError(e));
     } finally {
@@ -212,7 +214,7 @@ export default function RevisionWord({ tareaId }) {
     setError('');
     try {
       await api.post(`${rutaApi}/actualizar`);
-      await cargarVistaPrevia();
+      await cargarDocumento();
     } catch (e) {
       setError(mensajeError(e));
     } finally {
@@ -237,9 +239,9 @@ export default function RevisionWord({ tareaId }) {
   return <div className="revision-pestana revision-word-pestana">
     <header className="revision-barra">
       <span aria-hidden="true"/>
-      <div><strong>{editando ? 'Editar informe Word' : 'Vista previa del informe Word'}</strong><span>Tarea {tareaId}</span></div>
+      <div><strong>{editando ? 'Informe Word' : 'Vista previa del informe Word'}</strong><span>Tarea {tareaId}</span></div>
       <span className={`revision-estado${dirty ? ' revision-sin-guardar' : ''}`}>
-        {editando ? dirty ? 'Cambios sin guardar' : 'Edición en curso' : revision?.informeFinalizado ? 'Informe definitivo' : 'Borrador Word'}
+        {editando ? dirty ? 'Cambios sin guardar' : editorListo ? 'Listo para editar' : 'Cargando Word…' : revision?.informeFinalizado ? 'Informe definitivo' : 'Borrador Word'}
       </span>
     </header>
     {error && <div className="error-banner" role="alert">{error}</div>}
@@ -250,27 +252,29 @@ export default function RevisionWord({ tareaId }) {
             <p>La valorización se modificó después de guardar esta versión. Actualiza el borrador para incluir los últimos datos antes de editarlo.</p>
             <button className="btn btn-primario" disabled={actualizando} onClick={actualizarDesdeValorizacion}><RefreshCw size={17}/>{actualizando ? 'Actualizando…' : 'Actualizar Word desde valorización'}</button>
           </section>
-          : <div className="revision-editor-word" ref={hostRef} />}
+          : <div className="revision-editor-word" ref={hostRef}>
+            {!editorListo && <div className="revision-editor-cargando">Cargando Word…</div>}
+          </div>}
       </>
     ) : (
       <main className="revision-vista revision-pdf-vista">{pdfUrl && <iframe title="Vista previa del informe Word" src={pdfUrl} />}</main>
     )}
     <footer className="revision-acciones revision-word-acciones">
-      <button className="btn btn-secundario" disabled={dirty || guardando || actualizando} onClick={cerrarPestana}
+      <button className="btn btn-accion-cerrar" disabled={dirty || guardando || actualizando} onClick={cerrarPestana}
         title={dirty ? 'Guarda o cancela los cambios antes de cerrar.' : undefined}><X size={17}/> Cerrar</button>
       {revision?.informeFinalizado ? (
         <button className="btn btn-secundario" disabled><Pencil size={17}/> Edición cerrada</button>
       ) : revision?.wordDesactualizado ? (
-        <button className="btn btn-primario" disabled={actualizando || guardando} onClick={actualizarDesdeValorizacion}><RefreshCw size={17}/>{actualizando ? 'Actualizando…' : 'Actualizar Word'}</button>
+        <button className="btn btn-accion-editar" disabled={actualizando || guardando} onClick={actualizarDesdeValorizacion}><RefreshCw size={17}/>{actualizando ? 'Actualizando…' : 'Actualizar Word'}</button>
       ) : editando ? (
-        <button className="btn btn-secundario" disabled={guardando} onClick={() => cancelarEdicion()}><X size={17}/>{guardando ? 'Procesando…' : 'Cancelar edición'}</button>
+        <button className="btn btn-accion-editar" disabled={!editorListo || guardando} onClick={iniciarEdicion} title="El Word ya está abierto; este botón te lleva al documento."><Pencil size={17}/> Editar Word</button>
       ) : (
-        <button className="btn btn-primario" disabled={cargando || guardando} onClick={iniciarEdicion}><Pencil size={17}/> Editar Word</button>
+        <button className="btn btn-accion-editar" disabled={cargando || guardando} onClick={iniciarEdicion}><Pencil size={17}/> Editar Word</button>
       )}
       {revision?.informeFinalizado ? (
         <button className="btn btn-primario" onClick={descargarDefinitivo}><Download size={17}/> Descargar Word definitivo</button>
       ) : (
-        <button className="btn btn-primario" disabled={!editando || guardando || !dirty || Boolean(config?.wordDesactualizado)} onClick={guardarCambios}>
+        <button className="btn btn-accion-guardar" disabled={!editando || guardando || !dirty || Boolean(config?.wordDesactualizado)} onClick={guardarCambios}>
           <Check size={17}/>{guardando ? 'Guardando…' : 'Guardar edición'}
         </button>
       )}
