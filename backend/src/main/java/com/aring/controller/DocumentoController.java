@@ -187,7 +187,7 @@ public class DocumentoController {
     @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
     @GetMapping("/tareas/{tareaId}/revision/word/editor-config")
     public Map<String, Object> configuracionEditorWord(@PathVariable Long tareaId) {
-        return revisionInformeService.configuracionEditorWord(tareaId, "http://frontend/api");
+        return revisionInformeService.configuracionEditorWord(tareaId, "http://frontend/api/documentos");
     }
 
     @GetMapping("/tareas/{tareaId}/revision/word/archivo")
