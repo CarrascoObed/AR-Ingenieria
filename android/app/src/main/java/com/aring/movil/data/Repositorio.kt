@@ -73,23 +73,23 @@ object Repositorio {
         tecnicos.addAll(tecs)
     }
 
-    /** Consulta asignaciones nuevas sin sustituir ni refrescar tareas que ya están en el dispositivo. */
+    /** Actualiza estados y datos del servidor, conserva tareas locales pendientes de sincronización. */
     suspend fun consultarNuevasTareasAsignadas(tecnicoId: Int): Int {
         val respuesta = ApiService.tareasMias(tecnicoId)
-        val idsLocales = tareas.mapTo(mutableSetOf()) { it.id }
-        val nuevas = tareasDesdeJson(respuesta)
-            .filter { tarea ->
-                tarea.esDeTecnico(tecnicoId) &&
-                    tarea.id !in idsLocales &&
-                    !tarea.estado.equals("Finalizada", ignoreCase = true)
-            }
+        val locales = tareas.toList()
+        val idsLocales = locales.mapTo(mutableSetOf()) { it.id }
+        val delServidor = tareasDesdeJson(respuesta)
+            .filter { it.esDeTecnico(tecnicoId) }
+            .map(::conEstadoLocal)
+        val idsServidor = delServidor.mapTo(mutableSetOf()) { it.id }
+        val pendientesLocales = locales
+            .filter { it.esDeTecnico(tecnicoId) && it.id !in idsServidor }
             .map(::conEstadoLocal)
 
-        if (nuevas.isNotEmpty()) {
-            tareas.addAll(nuevas)
-            OfflineTaskCache.save(tecnicoId, tareas.toList())
-        }
-        return nuevas.size
+        tareas.clear()
+        tareas.addAll(delServidor + pendientesLocales)
+        OfflineTaskCache.save(tecnicoId, tareas.toList())
+        return delServidor.count { it.id !in idsLocales }
     }
 
     suspend fun recargarTecnicos() {
@@ -104,7 +104,11 @@ object Repositorio {
 
     fun tareasDeTecnico(tecnicoId: Int): List<Tarea> =
         tareas
-            .filter { it.esDeTecnico(tecnicoId) && (it.estado != "Finalizada" || it.sincronizacionPendiente) }
+            .filter {
+                it.esDeTecnico(tecnicoId) &&
+                    (it.estado.equals("No iniciada", ignoreCase = true)
+                        || it.estado.equals("En proceso", ignoreCase = true))
+            }
             .sortedBy { it.id }
 
     /** Tareas finalizadas confirmadas en el servidor; histórico de solo lectura del técnico. */
@@ -158,6 +162,15 @@ object Repositorio {
         else -> "NO_INICIADA"
     }
 
+    private fun estadoDesdeJson(estado: String): String = when (
+        estado.trim().uppercase(Locale.ROOT).replace(' ', '_')
+    ) {
+        "NO_INICIADA" -> "No iniciada"
+        "EN_PROCESO" -> "En proceso"
+        "FINALIZADA" -> "Finalizada"
+        else -> estado.trim()
+    }
+
     private fun tipoDesdeEtiqueta(etiqueta: String): String = when (etiqueta.lowercase()) {
         "mantenimiento" -> "MANTENIMIENTO"
         "reparación", "reparacion" -> "REPARACION"
@@ -169,7 +182,7 @@ object Repositorio {
         id = o.getInt("id"),
         codigo = o.optString("codigo"),
         tipo = tipoDesdeEtiqueta(o.optString("tipo")),
-        estado = o.optString("estado"),
+        estado = estadoDesdeJson(o.optString("estado")),
         nombreRecinto = o.optString("nombreRecinto"),
         direccion = o.optString("direccion"),
         descripcion = o.optString("descripcion"),
