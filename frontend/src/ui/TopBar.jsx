@@ -13,9 +13,9 @@ export default function TopBar() {
   const [notificaciones, setNotificaciones] = useState([]);
   const [notifAbierto, setNotifAbierto] = useState(false);
   const [confirmarSalida, setConfirmarSalida] = useState(false);
-  const [segundosRestantes, setSegundosRestantes] = useState(30);
+  const [segundosRestantes, setSegundosRestantes] = useState(10);
   const notifRef = useRef(null);
-  const cuentaRegresivaRef = useRef(30);
+  const cuentaRegresivaRef = useRef(10);
   const ultimoRefrescoRef = useRef(0);
 
   const noLeidas = notificaciones.filter((n) => !n.leida).length;
@@ -38,8 +38,8 @@ export default function TopBar() {
       if (document.visibilityState === 'hidden') return;
       cuentaRegresivaRef.current -= 1;
       if (cuentaRegresivaRef.current <= 0) {
-        cuentaRegresivaRef.current = 30;
-        setSegundosRestantes(30);
+        cuentaRegresivaRef.current = 10;
+        setSegundosRestantes(10);
         window.dispatchEvent(new Event('aring:refresh-data'));
         cargarNotificaciones();
       } else {
@@ -51,8 +51,8 @@ export default function TopBar() {
       const ahora = Date.now();
       if (ahora - ultimoRefrescoRef.current < 1000) return;
       ultimoRefrescoRef.current = ahora;
-      cuentaRegresivaRef.current = 30;
-      setSegundosRestantes(30);
+      cuentaRegresivaRef.current = 10;
+      setSegundosRestantes(10);
       window.dispatchEvent(new Event('aring:refresh-data'));
       cargarNotificaciones();
     };

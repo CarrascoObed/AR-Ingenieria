@@ -29,10 +29,20 @@ export default function RevisionValorizacion({ tareaId }) {
   }, [tareaId, dirty]);
 
   useEffect(() => {
+    if (dirty) return undefined;
     cargarRevision();
-    const intervalo = window.setInterval(cargarRevision, 5000);
-    return () => window.clearInterval(intervalo);
-  }, [cargarRevision]);
+    const actualizarSiVisible = () => {
+      if (document.visibilityState === 'visible') cargarRevision();
+    };
+    const intervalo = window.setInterval(actualizarSiVisible, 15000);
+    document.addEventListener('visibilitychange', actualizarSiVisible);
+    window.addEventListener('focus', actualizarSiVisible);
+    return () => {
+      window.clearInterval(intervalo);
+      document.removeEventListener('visibilitychange', actualizarSiVisible);
+      window.removeEventListener('focus', actualizarSiVisible);
+    };
+  }, [cargarRevision, dirty]);
   useEffect(() => {
     const warn = (event) => { if (dirty) { event.preventDefault(); event.returnValue = ''; } };
     window.addEventListener('beforeunload', warn);

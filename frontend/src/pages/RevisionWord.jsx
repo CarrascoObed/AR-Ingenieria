@@ -236,8 +236,10 @@ export default function RevisionWord({ tareaId, modo = 'informe' }) {
         params: { sesion: config.editSessionId },
       });
       let versionGuardada = null;
-      for (let intento = 0; intento < 40; intento += 1) {
-        await pausa(500);
+      // Consulta rápido al comienzo y luego con menor frecuencia para no cargar
+      // el backend mientras ONLYOFFICE confirma la escritura del documento.
+      for (let intento = 0; intento < 20; intento += 1) {
+        await pausa(intento < 4 ? 500 : 1000);
         const { data } = await api.get(`${rutaApi}/edicion/estado`, {
           params: { sesion: config.editSessionId, versionAnterior: solicitud.versionAnterior },
         });
