@@ -51,24 +51,19 @@ object Repositorio {
     }
 
     /** Carga la última lista persistida para mostrarla sin esperar una respuesta de red. */
-    fun cargarCacheLocal(tecnicoId: Int): Boolean {
-        val cache = OfflineTaskCache.load(tecnicoId) ?: return false
+    fun cargarCacheLocal(tecnicoId: Int) {
+        val cache = OfflineTaskCache.load(tecnicoId) ?: return
         val locales = tareasDesdeJson(cache).map(::conEstadoLocal)
         tareas.clear()
         tareas.addAll(locales)
-        return locales.any { it.estado.equals("En proceso", ignoreCase = true) }
     }
 
     suspend fun cargarTecnico(tecnicoId: Int) {
         // La pantalla carga la caché antes de llamar aquí. Si falla la API, se propaga
         // el error para no presentar una caché vacía como si el servidor no tuviera tareas.
         val respuesta = ApiService.tareasMias(tecnicoId)
-        val tareasServidor = tareasDesdeJson(respuesta)
-        OfflineTaskCache.save(tecnicoId, tareasServidor)
-        val ts = tareasServidor.map(::conEstadoLocal)
+        reconciliarConServidor(tecnicoId, tareasDesdeJson(respuesta))
         val tecs = runCatching { ApiService.tecnicos().let(::tecnicosDesdeJson) }.getOrDefault(emptyList())
-        tareas.clear()
-        tareas.addAll(ts)
         tecnicos.clear()
         tecnicos.addAll(tecs)
     }
@@ -76,18 +71,27 @@ object Repositorio {
     /** Actualiza estados y datos del servidor, conserva tareas locales pendientes de sincronización. */
     suspend fun consultarNuevasTareasAsignadas(tecnicoId: Int): Int {
         val respuesta = ApiService.tareasMias(tecnicoId)
+        return reconciliarConServidor(tecnicoId, tareasDesdeJson(respuesta))
+    }
+
+    /** El servidor manda sobre la asignación; solo sobreviven locales con trabajo offline pendiente. */
+    private fun reconciliarConServidor(tecnicoId: Int, tareasServidor: List<Tarea>): Int {
         val locales = tareas.toList()
         val idsLocales = locales.mapTo(mutableSetOf()) { it.id }
-        val delServidor = tareasDesdeJson(respuesta)
+        val delServidor = tareasServidor
             .filter { it.esDeTecnico(tecnicoId) }
             .map(::conEstadoLocal)
         val idsServidor = delServidor.mapTo(mutableSetOf()) { it.id }
         val pendientesLocales = locales
-            .filter { it.esDeTecnico(tecnicoId) && it.id !in idsServidor }
+            .filter {
+                it.esDeTecnico(tecnicoId) && it.id !in idsServidor &&
+                    OfflineSync.tieneOperacionPendiente(it.id)
+            }
             .map(::conEstadoLocal)
 
+        val reconciliadas = delServidor + pendientesLocales
         tareas.clear()
-        tareas.addAll(delServidor + pendientesLocales)
+        tareas.addAll(reconciliadas)
         OfflineTaskCache.save(tecnicoId, tareas.toList())
         return delServidor.count { it.id !in idsLocales }
     }
