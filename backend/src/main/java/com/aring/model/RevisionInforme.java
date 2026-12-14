@@ -60,6 +60,9 @@ public class RevisionInforme {
     @Column(name = "word_edicion_id", length = 36)
     private String wordEdicionId;
 
+    @Column(name = "word_edicion_ultima_actividad")
+    private Instant wordEdicionUltimaActividad;
+
     @Column(name = "word_edicion_clave", length = 128)
     private String wordEdicionClave;
 

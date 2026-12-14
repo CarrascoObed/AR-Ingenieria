@@ -125,6 +125,15 @@ export default function RevisionWord({ tareaId, modo = 'informe' }) {
     };
   }, [cargarDocumento]);
 
+  useEffect(() => {
+    const sesion = config?.editSessionId;
+    if (!editando || !sesion || soloLectura) return undefined;
+    const renovar = () => api.post(`${rutaApi}/edicion/actividad`, null, { params: { sesion } }).catch(() => {});
+    renovar();
+    const intervalo = window.setInterval(renovar, 60_000);
+    return () => window.clearInterval(intervalo);
+  }, [config?.editSessionId, editando, rutaApi, soloLectura]);
+
   useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); }, [pdfUrl]);
 
   useEffect(() => {
