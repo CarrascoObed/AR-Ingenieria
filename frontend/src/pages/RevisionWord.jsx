@@ -129,9 +129,18 @@ export default function RevisionWord({ tareaId, modo = 'informe' }) {
     const sesion = config?.editSessionId;
     if (!editando || !sesion || soloLectura) return undefined;
     const renovar = () => api.post(`${rutaApi}/edicion/actividad`, null, { params: { sesion } }).catch(() => {});
+    const renovarAlVolver = () => {
+      if (document.visibilityState === 'visible') renovar();
+    };
     renovar();
-    const intervalo = window.setInterval(renovar, 60_000);
-    return () => window.clearInterval(intervalo);
+    const intervalo = window.setInterval(renovar, 20_000);
+    document.addEventListener('visibilitychange', renovarAlVolver);
+    window.addEventListener('focus', renovarAlVolver);
+    return () => {
+      window.clearInterval(intervalo);
+      document.removeEventListener('visibilitychange', renovarAlVolver);
+      window.removeEventListener('focus', renovarAlVolver);
+    };
   }, [config?.editSessionId, editando, rutaApi, soloLectura]);
 
   useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); }, [pdfUrl]);

@@ -54,7 +54,9 @@ import org.springframework.web.client.RestClientException;
 public class RevisionInformeService {
 
     private static final long VERSION_PLANTILLA_WORD = 3L;
-    private static final Duration WORD_EDICION_VIGENCIA = Duration.ofMinutes(10);
+    // Si se cierra el navegador abruptamente no hay evento fiable de cierre.
+    // El heartbeat del editor mantiene el bloqueo; sin él, se libera en 2 minutos.
+    private static final Duration WORD_EDICION_VIGENCIA = Duration.ofMinutes(2);
     private static final TypeReference<List<FilaValorizacionDto>> FILAS_TYPE = new TypeReference<>() { };
     private static final ZoneId ZONA_CHILE = ZoneId.of("America/Santiago");
     private static final DateTimeFormatter NOMBRE_MES = DateTimeFormatter.ofPattern("MMMM", new Locale("es", "CL"));
