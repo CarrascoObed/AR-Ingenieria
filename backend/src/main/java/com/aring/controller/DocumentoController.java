@@ -11,6 +11,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -28,6 +29,8 @@ import java.time.format.DateTimeFormatter;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.List;
+import java.util.Map;
+import jakarta.servlet.http.HttpServletRequest;
 
 @RestController
 @RequestMapping("/api/documentos")
@@ -182,6 +185,77 @@ public class DocumentoController {
     }
 
     @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @GetMapping("/tareas/{tareaId}/revision/word/editor-config")
+    public Map<String, Object> configuracionEditorWord(@PathVariable Long tareaId) {
+        return revisionInformeService.configuracionEditorWord(tareaId, "http://frontend/api/documentos");
+    }
+
+    @GetMapping("/tareas/{tareaId}/revision/word/archivo")
+    public ResponseEntity<byte[]> archivoBorradorWord(@PathVariable Long tareaId,
+                                                       @RequestParam String token) {
+        byte[] bytes = revisionInformeService.archivoBorradorWord(tareaId, token);
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .contentType(MediaType.parseMediaType(WORD_MEDIA_TYPE)).contentLength(bytes.length).body(bytes);
+    }
+
+    @PostMapping("/tareas/{tareaId}/revision/word/callback")
+    public Map<String, Object> callbackEditorWord(@PathVariable Long tareaId, @RequestParam String token,
+            @RequestBody Map<String, Object> callback, HttpServletRequest request) {
+        return revisionInformeService.callbackEditorWord(tareaId, token, request.getHeader("Authorization"), callback);
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @PostMapping("/tareas/{tareaId}/revision/word/edicion/guardar")
+    public Map<String, Object> guardarCambiosWord(@PathVariable Long tareaId, @RequestParam String sesion) {
+        return revisionInformeService.solicitarGuardadoWord(tareaId, sesion);
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @GetMapping("/tareas/{tareaId}/revision/word/edicion/estado")
+    public Map<String, Object> estadoGuardadoWord(@PathVariable Long tareaId,
+            @RequestParam String sesion, @RequestParam long versionAnterior) {
+        return revisionInformeService.estadoGuardadoWord(tareaId, sesion, versionAnterior);
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @PostMapping("/tareas/{tareaId}/revision/word/edicion/confirmar")
+    public ResponseEntity<Void> confirmarCambiosWord(@PathVariable Long tareaId,
+            @RequestParam String sesion, @RequestParam long version) {
+        revisionInformeService.confirmarEdicionWord(tareaId, sesion, version);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @DeleteMapping("/tareas/{tareaId}/revision/word/edicion")
+    public ResponseEntity<Void> cancelarCambiosWord(@PathVariable Long tareaId, @RequestParam String sesion) {
+        revisionInformeService.cancelarEdicionWord(tareaId, sesion);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @PostMapping("/tareas/{tareaId}/revision/word/edicion/cerrar")
+    public ResponseEntity<Void> cerrarRevisionWord(@PathVariable Long tareaId, @RequestParam String sesion) {
+        revisionInformeService.cerrarRevisionWord(tareaId, sesion);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @PostMapping("/tareas/{tareaId}/revision/word/edicion/actividad")
+    public ResponseEntity<Void> renovarActividadEdicionWord(@PathVariable Long tareaId,
+                                                             @RequestParam String sesion) {
+        revisionInformeService.renovarActividadEdicionWord(tareaId, sesion);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
+    @PostMapping("/tareas/{tareaId}/revision/word/actualizar")
+    public ResponseEntity<Void> actualizarBorradorWord(@PathVariable Long tareaId,
+            @RequestParam(defaultValue = "false") boolean descartarEdicionActiva) {
+        revisionInformeService.regenerarBorradorWord(tareaId, descartarEdicionActiva);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN','ROLE_SUPER')")
     @GetMapping("/tareas/{tareaId}/informe-final.docx")
     public ResponseEntity<byte[]> descargarInformeFinal(@PathVariable Long tareaId) {
         byte[] word = revisionInformeService.informeFinal(tareaId);
@@ -193,8 +267,8 @@ public class DocumentoController {
     @GetMapping("/tareas/{tareaId}/documentos-finales.zip")
     public ResponseEntity<byte[]> descargarDocumentosFinales(@PathVariable Long tareaId) {
         byte[] zip = revisionInformeService.documentosFinalesZip(tareaId);
-        String nombre = nombreArchivo(documentoService.datosArchivoTarea(tareaId), ".zip",
-                "documentos-finales-" + tareaId + ".zip");
+        String nombre = nombreArchivoDefinitivo(documentoService.datosArchivoTarea(tareaId), tareaId)
+                .replaceFirst("\\.docx$", ".zip");
         return descargar(zip, nombre, "application/zip");
     }
 

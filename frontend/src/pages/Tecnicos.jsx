@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
 import { api, mensajeError } from '../api/client';
+import { invalidarConsultas, useCachedQuery } from '../api/queryCache';
 import {
   Avatar,
   Cargando,
@@ -63,8 +64,12 @@ function CampoTelefono({ value, onChange }) {
 }
 
 export default function Tecnicos() {
-  const [tecnicos, setTecnicos] = useState([]);
-  const [cargando, setCargando] = useState(true);
+  const consultaTecnicos = useCachedQuery('tecnicos', async () => {
+    const res = await api.get('/tecnicos');
+    return res.data;
+  });
+  const tecnicos = consultaTecnicos.data || [];
+  const cargando = consultaTecnicos.isLoading;
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
 
@@ -78,23 +83,6 @@ export default function Tecnicos() {
 
   const [eliminando, setEliminando] = useState(null);
   const [confirmarAbierto, setConfirmarAbierto] = useState(false);
-
-  const cargar = async () => {
-    setCargando(true);
-    setError('');
-    try {
-      const res = await api.get('/tecnicos');
-      setTecnicos(res.data);
-    } catch (err) {
-      setError(mensajeError(err));
-    } finally {
-      setCargando(false);
-    }
-  };
-
-  useEffect(() => {
-    cargar();
-  }, []);
 
   const formCompleto = Object.values(form).every((v) => String(v).trim() !== '');
   const telefonoCrearValido = telefonoLocal(form.contactoTelefono).length === 8;
@@ -116,7 +104,7 @@ export default function Tecnicos() {
       await api.post('/tecnicos', form);
       setCrearAbierto(false);
       setAviso('Técnico creado correctamente.');
-      cargar();
+      invalidarConsultas('tecnicos', 'tareas', 'dashboard');
       setTimeout(() => setAviso(''), 4000);
     } catch (err) {
       setError(mensajeError(err));
@@ -154,7 +142,7 @@ export default function Tecnicos() {
       await api.put(`/tecnicos/${editando.id}`, formEdit);
       setEditando(null);
       setAviso('Técnico actualizado correctamente.');
-      cargar();
+      invalidarConsultas('tecnicos', 'tareas', 'dashboard');
       setTimeout(() => setAviso(''), 4000);
     } catch (err) {
       setError(mensajeError(err));
@@ -170,7 +158,7 @@ export default function Tecnicos() {
       setConfirmarAbierto(false);
       setEliminando(null);
       setAviso('Técnico eliminado correctamente.');
-      cargar();
+      invalidarConsultas('tecnicos', 'tareas', 'dashboard');
       setTimeout(() => setAviso(''), 4000);
     } catch (err) {
       setError(mensajeError(err));
@@ -187,7 +175,7 @@ export default function Tecnicos() {
         Administra los técnicos registrados en el sistema.
       </p>
 
-      <ErrorBanner mensaje={error} />
+      <ErrorBanner mensaje={error || (consultaTecnicos.error ? mensajeError(consultaTecnicos.error) : '')} />
       <OkBanner mensaje={aviso} />
 
       <div style={{ marginBottom: 24, display: 'flex', justifyContent: 'center' }}>

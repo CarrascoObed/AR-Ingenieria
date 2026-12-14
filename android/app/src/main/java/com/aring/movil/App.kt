@@ -211,8 +211,9 @@ fun MainScreenTecnico(tecnico: Tecnico, onCerrarSesion: () -> Unit) {
     }
 
     LaunchedEffect(Unit) {
-        val cacheTieneTareaActiva = Repositorio.cargarCacheLocal(tecnico.id)
-        if (!cacheTieneTareaActiva) refrescarTecnico(forzar = true)
+        // Presenta la caché sin espera, pero siempre contrástala con el servidor al iniciar.
+        Repositorio.cargarCacheLocal(tecnico.id)
+        refrescarTecnico(forzar = true)
     }
 
     LaunchedEffect(tecnico.id, pantalla is PantallaTec.Lista) {

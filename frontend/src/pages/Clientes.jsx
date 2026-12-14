@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Building2, ImagePlus, Pencil, Trash2, X } from 'lucide-react';
 import { api, mensajeError } from '../api/client';
+import { invalidarConsultas, useCachedQuery } from '../api/queryCache';
 import {
   Cargando,
   Confirmar,
@@ -54,8 +55,12 @@ function archivoABase64(archivo) {
 }
 
 export default function Clientes() {
-  const [clientes, setClientes] = useState([]);
-  const [cargando, setCargando] = useState(true);
+  const consultaClientes = useCachedQuery('clientes', async () => {
+    const res = await api.get('/clientes');
+    return res.data;
+  });
+  const clientes = consultaClientes.data || [];
+  const cargando = consultaClientes.isLoading;
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
 
@@ -73,23 +78,6 @@ export default function Clientes() {
 
   const inputArchivo = useRef(null);
   const inputArchivoEdit = useRef(null);
-
-  const cargar = async () => {
-    setCargando(true);
-    setError('');
-    try {
-      const res = await api.get('/clientes');
-      setClientes(res.data);
-    } catch (err) {
-      setError(mensajeError(err));
-    } finally {
-      setCargando(false);
-    }
-  };
-
-  useEffect(() => {
-    cargar();
-  }, []);
 
   const actualizar = (campo) => (e) => setForm((f) => ({ ...f, [campo]: e.target.value }));
 
@@ -128,7 +116,7 @@ export default function Clientes() {
       });
       limpiarFormulario();
       setAviso('Cliente creado correctamente.');
-      cargar();
+      invalidarConsultas('clientes', 'tareas');
       setTimeout(() => setAviso(''), 4000);
     } catch (err) {
       setError(mensajeError(err));
@@ -179,7 +167,7 @@ export default function Clientes() {
       setEditando(null);
       setImagenEdit(null);
       setAviso('Cliente actualizado correctamente.');
-      cargar();
+      invalidarConsultas('clientes', 'tareas');
       setTimeout(() => setAviso(''), 4000);
     } catch (err) {
       setError(mensajeError(err));
@@ -195,7 +183,7 @@ export default function Clientes() {
       setConfirmarAbierto(false);
       setEliminando(null);
       setAviso('Cliente eliminado correctamente.');
-      cargar();
+      invalidarConsultas('clientes', 'tareas');
       setTimeout(() => setAviso(''), 4000);
     } catch (err) {
       setError(mensajeError(err));
@@ -213,7 +201,7 @@ export default function Clientes() {
         Registra los recintos de tus clientes y úsalos al crear tareas.
       </p>
 
-      <ErrorBanner mensaje={error} />
+      <ErrorBanner mensaje={error || (consultaClientes.error ? mensajeError(consultaClientes.error) : '')} />
       <OkBanner mensaje={aviso} />
 
       {/* Formulario de creación */}

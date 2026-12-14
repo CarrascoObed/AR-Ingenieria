@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronDown, ChevronUp, Download, FileCheck2, FileSpreadsheet, FileText, History, Pencil, Search, Trash2, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Archive, Check, ChevronDown, ChevronUp, Eye, FileCheck2, FileSpreadsheet, FileText, History, Pencil, Search } from 'lucide-react';
 import { api, mensajeError, mensajeErrorBlob } from '../api/client';
+import { useLocation } from 'react-router-dom';
+import { invalidarConsultas, useCachedQuery } from '../api/queryCache';
+import RevisionValorizacion from './RevisionValorizacion';
+import RevisionWord from './RevisionWord';
 
 function FiltrosFechas({ filtro, setFiltro }) {
   const actualizar = (campo) => (e) => setFiltro((f) => ({ ...f, [campo]: e.target.value }));
@@ -76,75 +80,30 @@ function FiltroTexto({ ariaLabel, ...props }) {
 }
 
 export default function Documentos() {
+  const location = useLocation();
+  const rutaRevision = location.pathname.match(/\/documentos\/(\d+)\/(valorizacion|informe|word|vista)$/);
   const [filtroHistorial, setFiltroHistorial] = useState({
     fechaDesde: '',
     fechaHasta: '',
   });
-  const [tareasPendientes, setTareasPendientes] = useState([]);
-  const [informesDefinitivos, setInformesDefinitivos] = useState([]);
+  const consultaDocumentos = useCachedQuery('documentos', async () => {
+    const [pendientes, definitivos] = await Promise.all([
+      api.get('/documentos/informes/pendientes'),
+      api.get('/documentos/informes/definitivos'),
+    ]);
+    return { pendientes: pendientes.data, definitivos: definitivos.data };
+  }, { enabled: !rutaRevision });
+  const tareasPendientes = consultaDocumentos.data?.pendientes || [];
+  const informesDefinitivos = consultaDocumentos.data?.definitivos || [];
   const [filtrosDefinitivos, setFiltrosDefinitivos] = useState({
     codigo: '', direccion: '', nombreRecinto: '', nombreTecnico: '', fechaInicio: '', fechaFin: '',
   });
   const [mostrarDefinitivos, setMostrarDefinitivos] = useState(true);
-  const [tareaSeleccionada, setTareaSeleccionada] = useState(null);
-  const [cargandoTareas, setCargandoTareas] = useState(false);
   const [error, setError] = useState('');
+  const [pestanasBloqueadas, setPestanasBloqueadas] = useState(null);
   const [descargando, setDescargando] = useState('');
   const [progresoDescarga, setProgresoDescarga] = useState(null);
-  const [pantallaRevision, setPantallaRevision] = useState('');
-  const [revision, setRevision] = useState(null);
-  const [filasEditadas, setFilasEditadas] = useState([]);
-  const [correccionesEditadas, setCorreccionesEditadas] = useState([]);
-  const [vistaPreviaUrl, setVistaPreviaUrl] = useState('');
-  const [cargandoRevision, setCargandoRevision] = useState(false);
-  const [guardandoRevision, setGuardandoRevision] = useState(false);
-  const [generandoInforme, setGenerandoInforme] = useState(false);
-  const cargandoListasRef = useRef(false);
-
-  useEffect(() => () => {
-    if (vistaPreviaUrl) URL.revokeObjectURL(vistaPreviaUrl);
-  }, [vistaPreviaUrl]);
-
-  const cargarListasInformes = useCallback(async ({ silencioso = false } = {}) => {
-    if (cargandoListasRef.current) return;
-    cargandoListasRef.current = true;
-    if (!silencioso) {
-      setCargandoTareas(true);
-      setError('');
-    }
-    try {
-      const [pendientes, definitivos] = await Promise.allSettled([
-        api.get('/documentos/informes/pendientes'),
-        api.get('/documentos/informes/definitivos'),
-      ]);
-      const errores = [];
-      if (pendientes.status === 'fulfilled') {
-        setTareasPendientes(pendientes.value.data);
-      } else {
-        errores.push(`pendientes: ${pendientes.reason?.response?.data?.mensaje || 'no se pudieron cargar'}`);
-      }
-      if (definitivos.status === 'fulfilled') {
-        setInformesDefinitivos(definitivos.value.data);
-      } else {
-        errores.push(`definitivos: ${definitivos.reason?.response?.data?.mensaje || 'no se pudieron cargar'}`);
-      }
-      if (!silencioso) setError(errores.length ? `Error al cargar informes ${errores.join('; ')}.` : '');
-    } catch {
-      if (!silencioso) setError('No se pudieron cargar las listas de informes.');
-    } finally {
-      cargandoListasRef.current = false;
-      if (!silencioso) setCargandoTareas(false);
-    }
-  }, []);
-
-  useEffect(() => { cargarListasInformes(); }, [cargarListasInformes]);
-
-  useEffect(() => {
-    const actualizarListas = () => cargarListasInformes({ silencioso: true });
-    window.addEventListener('aring:refresh-data', actualizarListas);
-    return () => window.removeEventListener('aring:refresh-data', actualizarListas);
-  }, [cargarListasInformes]);
-
+  const [finalizandoTarea, setFinalizandoTarea] = useState(null);
   const sugerenciasFiltro = (campo) => [...new Set(informesDefinitivos
     .map((informe) => informe[campo])
     .filter((valor) => typeof valor === 'string' && valor.trim()))];
@@ -223,159 +182,48 @@ export default function Documentos() {
     return `${tarea.codigo}-${edificio}-${fechaArchivo}${extension}`;
   };
 
-  const cargarVistaPrevia = async (tareaId) => {
-    const res = await api.get(`/documentos/tareas/${tareaId}/revision/vista-previa.pdf`, {
-      params: { _preview: Date.now() },
-      responseType: 'blob',
-      headers: { 'Cache-Control': 'no-cache' },
-    });
-    const url = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
-    setVistaPreviaUrl((anterior) => {
-      if (anterior) URL.revokeObjectURL(anterior);
-      return url;
-    });
-  };
-
-  const abrirRevision = async (tarea = tareaSeleccionada) => {
-    if (!tarea) return;
-    setTareaSeleccionada(tarea);
-    setError('');
-    setCargandoRevision(true);
-    setPantallaRevision('cargando');
-    try {
-      const { data } = await api.get(`/documentos/tareas/${tarea.id}/revision`);
-      setRevision(data);
-      setFilasEditadas(data.filas || []);
-      setCorreccionesEditadas(data.correcciones || []);
-      await cargarVistaPrevia(tarea.id);
-      setPantallaRevision(data.informeFinalizado ? 'definitivo' : 'previa');
-    } catch (err) {
-      setPantallaRevision('');
-      setError(mensajeError(err));
-    } finally {
-      setCargandoRevision(false);
+  const abrirRevision = (tarea, vista) => {
+    const prefijo = location.pathname.startsWith('/admin/') ? '/admin/documentos' : '/documentos';
+    const ruta = `${prefijo}/${tarea.id}/${vista}`;
+    const pestana = window.open(ruta, '_blank');
+    if (pestana) {
+      pestana.opener = null;
+      setPestanasBloqueadas(null);
+    } else {
+      setPestanasBloqueadas({ ruta, vista });
     }
   };
 
-  const cerrarRevision = () => {
-    setPantallaRevision('');
-    setVistaPreviaUrl((anterior) => {
-      if (anterior) URL.revokeObjectURL(anterior);
-      return '';
-    });
-  };
-
-  const abrirEditor = () => {
-    if (revision?.informeFinalizado || revision?.estado === 'FINALIZADO') return;
-    setFilasEditadas(revision?.filas || []);
-    setPantallaRevision('editor');
-  };
-
-  const abrirEditorCorrecciones = () => {
-    if (revision?.informeFinalizado || revision?.estado !== 'VALORIZACION_GUARDADA') return;
-    setCorreccionesEditadas(revision?.correcciones || []);
-    setPantallaRevision('correcciones');
-  };
-
-  const agregarCorreccion = () => {
-    if (correccionesEditadas.length >= 50) return;
-    setCorreccionesEditadas((actuales) => [...actuales, { textoBuscar: '', textoCorregido: '' }]);
-  };
-
-  const cambiarCorreccion = (indice, campo, valor) => {
-    setCorreccionesEditadas((actuales) => actuales.map((correccion, i) =>
-      i === indice ? { ...correccion, [campo]: valor } : correccion));
-  };
-
-  const guardarCorrecciones = async () => {
-    if (correccionesEditadas.some((correccion) => !correccion.textoBuscar?.trim()
-      || !correccion.textoCorregido?.trim()
-      || correccion.textoBuscar.trim() === correccion.textoCorregido.trim())) {
-      setError('Completa cada corrección con el texto actual y su versión corregida.');
-      return;
-    }
-    if (!window.confirm('¿Guardar las correcciones y actualizar la vista previa del informe?')) return;
-    setGuardandoRevision(true);
+  const terminarInforme = async (tarea) => {
+    if (!window.confirm(`¿Generar el informe definitivo de la tarea ${tarea.codigo}? La edición quedará cerrada.`)) return;
+    setFinalizandoTarea(tarea.id);
     setError('');
     try {
-      const { data } = await api.put(`/documentos/tareas/${tareaSeleccionada.id}/revision`, {
-        filas: filasEditadas,
-        informacionAdicional: revision?.informacionAdicional || '',
-        correcciones: correccionesEditadas,
-      });
-      setRevision(data);
-      setFilasEditadas(data.filas || []);
-      setCorreccionesEditadas(data.correcciones || []);
-      await cargarVistaPrevia(tareaSeleccionada.id);
-      setPantallaRevision('previa');
-    } catch (err) {
-      setError(mensajeError(err));
+      await api.post(`/documentos/tareas/${tarea.id}/revision/finalizar`);
+      invalidarConsultas('documentos', 'dashboard');
+    } catch (e) {
+      setError(mensajeError(e));
+      invalidarConsultas('documentos');
     } finally {
-      setGuardandoRevision(false);
+      setFinalizandoTarea(null);
     }
   };
 
-  const cancelarEditor = () => {
-    setFilasEditadas(revision?.filas || []);
-    setPantallaRevision('previa');
-  };
-
-  const guardarValorizacion = async () => {
-    if (!window.confirm('¿Confirmas estos cambios en la valorización? Se guardarán como borrador para incorporarlos al informe.')) return;
-    setGuardandoRevision(true);
-    setError('');
-    try {
-      const { data } = await api.put(`/documentos/tareas/${tareaSeleccionada.id}/revision`, {
-        filas: filasEditadas,
-      });
-      setRevision(data);
-      setFilasEditadas(data.filas || []);
-      await cargarVistaPrevia(tareaSeleccionada.id);
-      setPantallaRevision('previa');
-    } catch (err) {
-      setError(mensajeError(err));
-    } finally {
-      setGuardandoRevision(false);
-    }
-  };
-
-  const generarInformeDefinitivo = async () => {
-    if (!window.confirm('¿Generar y guardar el informe definitivo con esta valorización? Después de generarlo, ya no se podrá editar.')) return;
-    setGenerandoInforme(true);
-    setError('');
-    try {
-      const { data } = await api.post(`/documentos/tareas/${tareaSeleccionada.id}/revision/finalizar`);
-      setRevision(data);
-      await cargarVistaPrevia(tareaSeleccionada.id);
-      setPantallaRevision('definitivo');
-      await cargarListasInformes();
-    } catch (err) {
-      setError(mensajeError(err));
-    } finally {
-      setGenerandoInforme(false);
-    }
-  };
-
-  const descargarInformeFinal = async () => {
-    if (!tareaSeleccionada) return;
-    await descargar(`/documentos/tareas/${tareaSeleccionada.id}/informe-final.docx`,
-      nombreAlternativo(tareaSeleccionada, '.docx'));
-  };
-
-  const cambiarFila = (id, campo, valor) => {
-    setFilasEditadas((actuales) => actuales.map((fila) => fila.id === id ? { ...fila, [campo]: valor } : fila));
-  };
-
-  const colorCriticidad = (criticidad) => ({
-    GRAVE: '#fce4e4', MEDIA: '#fff0db', LEVE: '#e6f4ea',
-  }[criticidad] || '');
+  if (rutaRevision) return rutaRevision[2] === 'valorizacion'
+    ? <RevisionValorizacion tareaId={rutaRevision[1]} />
+    : <RevisionWord tareaId={rutaRevision[1]} modo={rutaRevision[2]} />;
 
   return (
     <div>
       <h1 className="titulo-pagina">Documentos</h1>
       <p className="subtitulo-pagina">Busca tareas finalizadas, revisa su valorización y aprueba el informe.</p>
 
-      {error && <div className="error-banner">{error}</div>}
+      {(error || (consultaDocumentos.error ? mensajeError(consultaDocumentos.error) : ''))
+        && <div className="error-banner">{error || mensajeError(consultaDocumentos.error)}</div>}
+      {pestanasBloqueadas && <div className="error-banner" role="alert">
+        El navegador bloqueó la pestaña. Permite ventanas emergentes para este sitio o
+        <a href={pestanasBloqueadas.ruta} target="_blank" rel="noreferrer"> abre {pestanasBloqueadas.vista === 'valorizacion' ? 'la valorización' : pestanasBloqueadas.vista === 'vista' ? 'la vista del informe' : 'el Informe'}</a>.
+      </div>}
 
       <section className="tarjeta-documento">
         <h3>
@@ -407,11 +255,11 @@ export default function Documentos() {
         <div className="cabecera-lista-informes">
           <div>
             <h3><FileText size={19} /> Informes de tareas finalizadas</h3>
-            <p className="descripcion">Tareas que aún requieren valorización y generación del Word definitivo.</p>
+            <p className="descripcion">Avanza en orden: guarda la valorización, revisa el informe y termina para generar el documento definitivo.</p>
           </div>
           <strong className="contador-informes">{tareasPendientes.length} pendientes</strong>
         </div>
-        {cargandoTareas ? <p className="descripcion">Cargando tareas finalizadas…</p> : tareasPendientes.length ? (
+        {consultaDocumentos.isLoading ? <p className="descripcion">Cargando tareas finalizadas…</p> : tareasPendientes.length ? (
           <div className="tabla-informes-contenedor">
             <table className="tabla-informes">
               <thead><tr>
@@ -424,10 +272,23 @@ export default function Documentos() {
                   <td>{tarea.nombreRecinto}</td><td>{tarea.nombreTecnico}</td>
                   <td>{fechaTarea(tarea.fechaInicio)}</td><td>{fechaTarea(tarea.fechaFin)}</td>
                   <td>{tarea.tieneTableros ? (
-                    <button className="btn btn-primario boton-revisar-informe" onClick={() => abrirRevision(tarea)}
-                      disabled={cargandoRevision}>
-                      <Pencil size={15} /> Revisar
-                    </button>
+                    <div className="acciones-informe-pendiente">
+                      <button className="btn btn-primario boton-revisar-informe" onClick={() => abrirRevision(tarea, 'valorizacion')}>
+                        <Pencil size={15} /> Valorización
+                      </button>
+                      <button className="btn btn-secundario boton-revisar-informe"
+                        disabled={tarea.estadoRevision !== 'VALORIZACION_GUARDADA' || tarea.wordEdicionAbierta}
+                        title={tarea.estadoRevision !== 'VALORIZACION_GUARDADA' ? 'Guarda primero la valorización.' : tarea.wordEdicionAbierta ? 'Cierra la edición Word que ya está abierta.' : undefined}
+                        onClick={() => abrirRevision(tarea, 'informe')}>
+                        <FileText size={15} /> Informe
+                      </button>
+                      <button className="btn btn-accion-finalizar boton-revisar-informe"
+                        disabled={finalizandoTarea === tarea.id || tarea.estadoRevision !== 'VALORIZACION_GUARDADA' || tarea.wordDesactualizado || tarea.wordEdicionAbierta || !tarea.wordRevisado}
+                        title={!tarea.wordRevisado ? 'Abre, revisa y cierra el Informe antes de terminar.' : tarea.wordDesactualizado ? 'Actualiza y guarda el Word.' : tarea.wordEdicionAbierta ? 'Cierra la edición Word primero.' : undefined}
+                        onClick={() => terminarInforme(tarea)}>
+                        <Check size={15} /> {finalizandoTarea === tarea.id ? 'Terminando…' : 'Terminar'}
+                      </button>
+                    </div>
                   ) : <span title="La tarea terminó, pero todavía no hay tableros recibidos en el servidor.">
                     Sin tableros recibidos
                   </span>}</td>
@@ -456,7 +317,7 @@ export default function Documentos() {
               <table className="tabla-informes">
                 <thead>
                   <tr><th>Tipo de tarea <small>Filtro futuro</small></th><th>ID</th><th>Dirección</th>
-                    <th>Nombre edificio</th><th>Técnico cabecera</th><th>Inicio</th><th>Término</th><th>Word</th></tr>
+                    <th>Nombre edificio</th><th>Técnico cabecera</th><th>Inicio</th><th>Término</th><th>Archivos ZIP</th></tr>
                   <tr className="fila-filtros-informes">
                     <th><span className="filtro-futuro">Próximamente</span></th>
                     <th><FiltroTexto ariaLabel="Filtrar por ID" list="sugerencias-codigos-finales" value={filtrosDefinitivos.codigo}
@@ -482,12 +343,12 @@ export default function Documentos() {
                       <td>{tarea.tipoTarea}</td><td>{tarea.codigo}</td><td>{tarea.direccion}</td>
                       <td>{tarea.nombreRecinto}</td><td>{tarea.nombreTecnico}</td>
                       <td>{fechaTarea(tarea.fechaInicio)}</td><td>{fechaTarea(tarea.fechaFin)}</td>
-                      <td><button className="icono-descarga-informe" title={`Descargar Word ${tarea.codigo}`}
-                        aria-label={`Descargar informe Word ${tarea.codigo}`}
-                        disabled={descargando === `/documentos/tareas/${tarea.id}/informe-final.docx`}
-                        onClick={() => descargar(`/documentos/tareas/${tarea.id}/informe-final.docx`,
-                          nombreAlternativo(tarea, '.docx'))}>
-                        <Download size={19} />
+                      <td><button className="icono-descarga-informe" title={`Descargar Word y Excel en ZIP ${tarea.codigo}`}
+                        aria-label={`Descargar informe Word y Excel de valorización en ZIP ${tarea.codigo}`}
+                        disabled={descargando === `/documentos/tareas/${tarea.id}/documentos-finales.zip`}
+                        onClick={() => descargar(`/documentos/tareas/${tarea.id}/documentos-finales.zip`,
+                          nombreAlternativo(tarea, '.zip'))}>
+                        <Archive size={19} />
                       </button></td>
                     </tr>
                   ))}
@@ -509,146 +370,6 @@ export default function Documentos() {
         )}
       </section>
 
-      {!!pantallaRevision && (
-        <div className="revision-pantalla" role="dialog" aria-modal="true" aria-label="Revisión del informe">
-          <header className="revision-barra">
-            <button className="btn btn-secundario" onClick={pantallaRevision === 'editor' ? cancelarEditor
-              : pantallaRevision === 'correcciones' ? () => setPantallaRevision('previa') : cerrarRevision}
-              disabled={pantallaRevision === 'cargando'}>
-              <ArrowLeft size={18} /> Volver
-            </button>
-            <div>
-              <strong>{pantallaRevision === 'editor' ? 'Valorización de servicios'
-                : pantallaRevision === 'correcciones' ? 'Correcciones del informe' : 'Vista previa del informe Word'}</strong>
-              <span>{tareaSeleccionada?.nombreRecinto} · {tareaSeleccionada?.codigo}</span>
-            </div>
-            <span className={`revision-estado${pantallaRevision === 'definitivo' ? ' definitivo' : ''}`}>
-              {pantallaRevision === 'definitivo' ? <><FileCheck2 size={15} /> Definitivo</> : 'Borrador de revisión'}
-            </span>
-          </header>
-          {error && <div className="revision-error" role="alert">{error}</div>}
-
-          {pantallaRevision === 'cargando' ? (
-            <div className="revision-cargando"><div className="spinner" />Preparando el informe y su vista previa…</div>
-          ) : pantallaRevision === 'editor' ? (
-            <>
-              <main className="revision-editor">
-                <div className="valorizacion-hoja">
-                  <h2>Rendicion de servicios</h2>
-                  <div className="valorizacion-scroll">
-                    <table className="tabla-valorizacion">
-                      <thead><tr>
-                        <th>Piso</th><th>Ubicación</th><th>Descripcion</th><th>Tipo de tablero</th>
-                        <th>Tamaño tablero</th><th>Observaciones</th><th>Nivel de criticidad</th><th>Valor reparación</th><th aria-label="Acciones" />
-                      </tr></thead>
-                      <tbody>
-                        {filasEditadas.map((fila) => (
-                          <tr key={fila.id} style={{ backgroundColor: colorCriticidad(fila.criticidad) }}>
-                            <td>{fila.piso}</td><td>{fila.ubicacion}</td><td>{fila.descripcion}</td>
-                            <td>{fila.tipoTablero}</td><td>{fila.tamanioTablero}</td>
-                            <td><textarea aria-label={`Observación ${fila.descripcion}`} value={fila.observacion} maxLength={3000}
-                              onChange={(e) => cambiarFila(fila.id, 'observacion', e.target.value)} rows={2} /></td>
-                            <td><select aria-label={`Criticidad ${fila.descripcion}`} value={fila.criticidad || ''}
-                              onChange={(e) => cambiarFila(fila.id, 'criticidad', e.target.value)}>
-                              <option value="">Seleccionar</option><option value="GRAVE">Grave</option>
-                              <option value="MEDIA">Observación media</option><option value="LEVE">Observación leve</option>
-                            </select></td>
-                            <td><div className="valor-reparacion-celda">
-                              <span aria-hidden="true">$</span>
-                              <input aria-label={`Valor de reparación ${fila.descripcion}`} type="number" min="0" step="0.01"
-                                value={fila.valorReparacion || ''} placeholder="Escribir valor"
-                                onChange={(e) => cambiarFila(fila.id, 'valorReparacion', e.target.value)} />
-                            </div></td>
-                            <td><button className="icono-btn boton-eliminar-fila" title="Eliminar fila" aria-label="Eliminar fila"
-                              onClick={() => {
-                                if (window.confirm('¿Eliminar esta observación de la valorización?')) {
-                                  setFilasEditadas((actuales) => actuales.filter((item) => item.id !== fila.id));
-                                }
-                              }}>
-                              <Trash2 size={17} /></button></td>
-                          </tr>
-                        ))}
-                        {!filasEditadas.length && <tr><td colSpan="9" className="valorizacion-vacia">No quedan filas en la valorización.</td></tr>}
-                      </tbody>
-                    </table>
-                  </div>
-                  <p className="valorizacion-nota">Los datos del tablero son de solo lectura. Puedes editar observaciones y valores de reparación, asignar criticidad o eliminar filas.</p>
-                </div>
-              </main>
-              <footer className="revision-acciones">
-                <button className="btn btn-secundario" onClick={cancelarEditor} disabled={guardandoRevision}><X size={18} /> Cancelar</button>
-                <button className="btn btn-primario" onClick={guardarValorizacion} disabled={guardandoRevision}>
-                  <Check size={18} /> {guardandoRevision ? 'Guardando…' : 'Guardar'}
-                </button>
-              </footer>
-            </>
-          ) : pantallaRevision === 'correcciones' ? (
-            <>
-              <main className="revision-editor">
-                <section className="correcciones-informe">
-                  <h2>Correcciones de texto</h2>
-                  <p>Escribe el texto tal como aparece en el informe y su versión corregida. Se aplicará al generar el Word definitivo.</p>
-                  {correccionesEditadas.map((correccion, indice) => (
-                    <div className="correccion-informe-fila" key={`correccion-${indice}`}>
-                      <label>
-                        <span>Texto actual</span>
-                        <textarea value={correccion.textoBuscar} maxLength={2000} rows={2}
-                          onChange={(e) => cambiarCorreccion(indice, 'textoBuscar', e.target.value)} />
-                      </label>
-                      <label>
-                        <span>Texto corregido</span>
-                        <textarea value={correccion.textoCorregido} maxLength={2000} rows={2}
-                          onChange={(e) => cambiarCorreccion(indice, 'textoCorregido', e.target.value)} />
-                      </label>
-                      <button className="icono-btn boton-eliminar-fila" title="Quitar corrección" aria-label="Quitar corrección"
-                        onClick={() => setCorreccionesEditadas((actuales) => actuales.filter((_, i) => i !== indice))}>
-                        <Trash2 size={17} />
-                      </button>
-                    </div>
-                  ))}
-                  <button className="btn btn-secundario" onClick={agregarCorreccion} disabled={correccionesEditadas.length >= 50}>
-                    Agregar corrección
-                  </button>
-                </section>
-              </main>
-              <footer className="revision-acciones">
-                <button className="btn btn-secundario" onClick={() => setPantallaRevision('previa')} disabled={guardandoRevision}>
-                  <X size={18} /> Cancelar
-                </button>
-                <button className="btn btn-primario" onClick={guardarCorrecciones} disabled={guardandoRevision}>
-                  <Check size={18} /> {guardandoRevision ? 'Guardando…' : 'Guardar correcciones'}
-                </button>
-              </footer>
-            </>
-          ) : (
-            <>
-              <main className="revision-vista">
-                {vistaPreviaUrl ? <iframe title="Vista previa del documento Word" src={vistaPreviaUrl} />
-                  : <div className="revision-cargando">No se pudo cargar la vista previa.</div>}
-              </main>
-              <footer className="revision-acciones">
-                {pantallaRevision === 'definitivo' ? (
-                  <button className="btn btn-primario" onClick={descargarInformeFinal}><Download size={18} /> Descargar Word definitivo</button>
-                ) : revision?.estado === 'VALORIZACION_GUARDADA' ? (
-                  <>
-                    <button className="btn btn-secundario" onClick={cerrarRevision}><X size={18} /> Cancelar</button>
-                    <button className="btn btn-secundario" onClick={abrirEditor}><Pencil size={18} /> Editar valorización</button>
-                    <button className="btn btn-secundario" onClick={abrirEditorCorrecciones}><Pencil size={18} /> Corregir texto</button>
-                    <button className="btn btn-primario" onClick={generarInformeDefinitivo} disabled={generandoInforme}>
-                      <FileCheck2 size={18} /> {generandoInforme ? 'Generando…' : 'Generar informe'}
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button className="btn btn-secundario" onClick={cerrarRevision}><X size={18} /> Cancelar</button>
-                    <button className="btn btn-primario" onClick={abrirEditor}><Pencil size={18} /> Revisar valorización</button>
-                  </>
-                )}
-              </footer>
-            </>
-          )}
-        </div>
-      )}
     </div>
   );
 }

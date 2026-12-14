@@ -189,6 +189,8 @@ object OfflineSync {
     }
     fun pendiente(tareaId: Int): Boolean = File(root, "finish-$tareaId.json").exists()
     fun pendienteInicio(tareaId: Int): Boolean = File(root, "start-$tareaId.json").exists()
+    fun tieneOperacionPendiente(tareaId: Int): Boolean =
+        pendiente(tareaId) || pendienteInicio(tareaId) || informes(tareaId).isNotEmpty()
     fun hayPendientes(): Boolean = root.listFiles()?.any { it.name.startsWith("report-") || it.name.startsWith("finish-") || it.name.startsWith("start-") } == true
     fun ultimoError(): String = statusPrefs.getString("last_error", "").orEmpty()
     internal fun credenciales(tecnicoId: Int): Tecnico? {

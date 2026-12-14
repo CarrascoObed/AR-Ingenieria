@@ -13,9 +13,10 @@ export default function TopBar() {
   const [notificaciones, setNotificaciones] = useState([]);
   const [notifAbierto, setNotifAbierto] = useState(false);
   const [confirmarSalida, setConfirmarSalida] = useState(false);
-  const [segundosRestantes, setSegundosRestantes] = useState(5);
+  const [segundosRestantes, setSegundosRestantes] = useState(10);
   const notifRef = useRef(null);
-  const cuentaRegresivaRef = useRef(5);
+  const cuentaRegresivaRef = useRef(10);
+  const ultimoRefrescoRef = useRef(0);
 
   const noLeidas = notificaciones.filter((n) => !n.leida).length;
 
@@ -34,17 +35,34 @@ export default function TopBar() {
 
   useEffect(() => {
     const intervalo = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
       cuentaRegresivaRef.current -= 1;
       if (cuentaRegresivaRef.current <= 0) {
-        cuentaRegresivaRef.current = 5;
-        setSegundosRestantes(5);
+        cuentaRegresivaRef.current = 10;
+        setSegundosRestantes(10);
         window.dispatchEvent(new Event('aring:refresh-data'));
         cargarNotificaciones();
       } else {
         setSegundosRestantes(cuentaRegresivaRef.current);
       }
     }, 1000);
-    return () => window.clearInterval(intervalo);
+    const refrescarAlVolver = () => {
+      if (document.visibilityState !== 'visible') return;
+      const ahora = Date.now();
+      if (ahora - ultimoRefrescoRef.current < 1000) return;
+      ultimoRefrescoRef.current = ahora;
+      cuentaRegresivaRef.current = 10;
+      setSegundosRestantes(10);
+      window.dispatchEvent(new Event('aring:refresh-data'));
+      cargarNotificaciones();
+    };
+    document.addEventListener('visibilitychange', refrescarAlVolver);
+    window.addEventListener('focus', refrescarAlVolver);
+    return () => {
+      window.clearInterval(intervalo);
+      document.removeEventListener('visibilitychange', refrescarAlVolver);
+      window.removeEventListener('focus', refrescarAlVolver);
+    };
   }, []);
 
   useEffect(() => {
