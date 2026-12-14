@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Eye, X, Trash2 } from 'lucide-react';
+import { Check, Eye, FileCheck2, X, Trash2 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api, mensajeError } from '../api/client';
 
@@ -87,7 +87,8 @@ export default function RevisionValorizacion({ tareaId }) {
   return <div className="revision-pestana">
     <header className="revision-barra"><span aria-hidden="true"/><div><strong>Valorización de servicios</strong><span>Tarea {tareaId}</span></div><span className="revision-estado">Borrador independiente</span></header>
     {error && <div className="error-banner">{error}</div>}
-    {revision && <div className={`revision-flujo-aviso${revision.estado === 'VALORIZACION_GUARDADA' && !dirty ? ' listo' : ''}`} role="status">{avisoFlujo}</div>}
+    {revision && (dirty || revision.wordEdicionAbierta || revision.estado !== 'VALORIZACION_GUARDADA' || revision.wordDesactualizado)
+      && <div className="revision-flujo-aviso" role="status">{avisoFlujo}</div>}
     {!revision ? <p>Cargando valorización…</p> : <main className="revision-editor"><div className="valorizacion-hoja">
       <h2>Rendición de servicios</h2><div className="valorizacion-scroll"><table className="tabla-valorizacion"><thead><tr><th>Piso</th><th>Ubicación</th><th>Descripción</th><th>Tipo tablero</th><th>Tamaño</th><th>Observaciones</th><th>Criticidad</th><th>Valor reparación</th><th/></tr></thead><tbody>
         {filas.map((f) => <tr key={f.id}><td>{f.piso}</td><td>{f.ubicacion}</td><td>{f.descripcion}</td><td>{f.tipoTablero}</td><td>{f.tamanioTablero}</td><td><textarea value={f.observacion} onChange={(e) => change(f.id,'observacion',e.target.value)}/></td><td><select className={`criticidad-select criticidad-${criticidadClase(f.criticidad)}`} value={f.criticidad || ''} onChange={(e) => change(f.id,'criticidad',e.target.value)}><option value="">Seleccionar</option><option value="GRAVE">Grave</option><option value="MEDIA">Media</option><option value="LEVE">Leve</option></select></td><td><label className="valor-reparacion-celda"><span>$</span><input inputMode="numeric" value={f.valorReparacion ? clp.format(parseMonto(f.valorReparacion)) : ''} placeholder="Escribir valor" onChange={(e) => change(f.id,'valorReparacion',e.target.value.replace(/\D/g,''))}/></label></td><td><button className="icono-btn" title="Eliminar fila" onClick={() => {setDirty(true);setFilas((xs)=>xs.filter((x)=>x.id!==f.id));}}><Trash2 size={16}/></button></td></tr>)}

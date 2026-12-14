@@ -137,7 +137,8 @@ public class RevisionInformeService {
         editor.put("region", "es-CL");
         editor.put("callbackUrl", urlBaseApi + "/tareas/" + tareaId + "/revision/word/callback?token=" + tokenCallback);
         editor.put("user", Map.of("id", "admin", "name", "Administrador"));
-        editor.put("customization", Map.of("forcesave", false, "autosave", true, "compactHeader", false));
+        editor.put("customization", Map.of("forcesave", false, "autosave", true, "compactHeader", false,
+                "zoom", -1));
         Map<String, Object> config = new LinkedHashMap<>();
         config.put("documentType", "word");
         config.put("document", documento);
