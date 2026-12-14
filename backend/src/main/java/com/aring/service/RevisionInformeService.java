@@ -696,7 +696,7 @@ public class RevisionInformeService {
         Instant fecha = tarea.getFechaFin() != null ? tarea.getFechaFin()
                 : tarea.getFechaInicio() != null ? tarea.getFechaInicio() : tarea.getFechaCreacion();
         String fechaNombre = (fecha == null ? Instant.now() : fecha).atZone(ZONA_CHILE)
-                .toLocalDate().format(DateTimeFormatter.ISO_LOCAL_DATE);
+                .toLocalDate().format(DateTimeFormatter.ofPattern("dd-MM-yyyy"));
         String base = limpiarNombreArchivo(texto(tarea.getCodigo())) + "-"
                 + limpiarNombreArchivo(texto(tarea.getNombreRecinto())) + "-" + fechaNombre;
 

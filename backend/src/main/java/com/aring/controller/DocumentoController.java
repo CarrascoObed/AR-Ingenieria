@@ -267,8 +267,8 @@ public class DocumentoController {
     @GetMapping("/tareas/{tareaId}/documentos-finales.zip")
     public ResponseEntity<byte[]> descargarDocumentosFinales(@PathVariable Long tareaId) {
         byte[] zip = revisionInformeService.documentosFinalesZip(tareaId);
-        String nombre = nombreArchivo(documentoService.datosArchivoTarea(tareaId), ".zip",
-                "documentos-finales-" + tareaId + ".zip");
+        String nombre = nombreArchivoDefinitivo(documentoService.datosArchivoTarea(tareaId), tareaId)
+                .replaceFirst("\\.docx$", ".zip");
         return descargar(zip, nombre, "application/zip");
     }
 

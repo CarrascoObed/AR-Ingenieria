@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Download, Eye, FileCheck2, FileSpreadsheet, FileText, History, Pencil, Search } from 'lucide-react';
+import { Archive, Check, ChevronDown, ChevronUp, Eye, FileCheck2, FileSpreadsheet, FileText, History, Pencil, Search } from 'lucide-react';
 import { api, mensajeError, mensajeErrorBlob } from '../api/client';
 import { useLocation } from 'react-router-dom';
 import RevisionValorizacion from './RevisionValorizacion';
@@ -356,7 +356,7 @@ export default function Documentos() {
               <table className="tabla-informes">
                 <thead>
                   <tr><th>Tipo de tarea <small>Filtro futuro</small></th><th>ID</th><th>Dirección</th>
-                    <th>Nombre edificio</th><th>Técnico cabecera</th><th>Inicio</th><th>Término</th><th>Word</th></tr>
+                    <th>Nombre edificio</th><th>Técnico cabecera</th><th>Inicio</th><th>Término</th><th>Archivos ZIP</th></tr>
                   <tr className="fila-filtros-informes">
                     <th><span className="filtro-futuro">Próximamente</span></th>
                     <th><FiltroTexto ariaLabel="Filtrar por ID" list="sugerencias-codigos-finales" value={filtrosDefinitivos.codigo}
@@ -382,12 +382,12 @@ export default function Documentos() {
                       <td>{tarea.tipoTarea}</td><td>{tarea.codigo}</td><td>{tarea.direccion}</td>
                       <td>{tarea.nombreRecinto}</td><td>{tarea.nombreTecnico}</td>
                       <td>{fechaTarea(tarea.fechaInicio)}</td><td>{fechaTarea(tarea.fechaFin)}</td>
-                      <td><button className="icono-descarga-informe" title={`Descargar Word ${tarea.codigo}`}
-                        aria-label={`Descargar informe Word ${tarea.codigo}`}
-                        disabled={descargando === `/documentos/tareas/${tarea.id}/informe-final.docx`}
-                        onClick={() => descargar(`/documentos/tareas/${tarea.id}/informe-final.docx`,
-                          nombreAlternativo(tarea, '.docx'))}>
-                        <Download size={19} />
+                      <td><button className="icono-descarga-informe" title={`Descargar Word y Excel en ZIP ${tarea.codigo}`}
+                        aria-label={`Descargar informe Word y Excel de valorización en ZIP ${tarea.codigo}`}
+                        disabled={descargando === `/documentos/tareas/${tarea.id}/documentos-finales.zip`}
+                        onClick={() => descargar(`/documentos/tareas/${tarea.id}/documentos-finales.zip`,
+                          nombreAlternativo(tarea, '.zip'))}>
+                        <Archive size={19} />
                       </button></td>
                     </tr>
                   ))}
