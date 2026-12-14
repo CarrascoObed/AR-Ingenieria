@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Archive, Check, ChevronDown, ChevronUp, Eye, FileCheck2, FileSpreadsheet, FileText, History, Pencil, Search } from 'lucide-react';
 import { api, mensajeError, mensajeErrorBlob } from '../api/client';
 import { useLocation } from 'react-router-dom';
+import { invalidarConsultas, useCachedQuery } from '../api/queryCache';
 import RevisionValorizacion from './RevisionValorizacion';
 import RevisionWord from './RevisionWord';
 
@@ -80,69 +81,29 @@ function FiltroTexto({ ariaLabel, ...props }) {
 
 export default function Documentos() {
   const location = useLocation();
+  const rutaRevision = location.pathname.match(/\/documentos\/(\d+)\/(valorizacion|informe|word|vista)$/);
   const [filtroHistorial, setFiltroHistorial] = useState({
     fechaDesde: '',
     fechaHasta: '',
   });
-  const [tareasPendientes, setTareasPendientes] = useState([]);
-  const [informesDefinitivos, setInformesDefinitivos] = useState([]);
+  const consultaDocumentos = useCachedQuery('documentos', async () => {
+    const [pendientes, definitivos] = await Promise.all([
+      api.get('/documentos/informes/pendientes'),
+      api.get('/documentos/informes/definitivos'),
+    ]);
+    return { pendientes: pendientes.data, definitivos: definitivos.data };
+  }, { enabled: !rutaRevision });
+  const tareasPendientes = consultaDocumentos.data?.pendientes || [];
+  const informesDefinitivos = consultaDocumentos.data?.definitivos || [];
   const [filtrosDefinitivos, setFiltrosDefinitivos] = useState({
     codigo: '', direccion: '', nombreRecinto: '', nombreTecnico: '', fechaInicio: '', fechaFin: '',
   });
   const [mostrarDefinitivos, setMostrarDefinitivos] = useState(true);
-  const [cargandoTareas, setCargandoTareas] = useState(false);
   const [error, setError] = useState('');
   const [pestanasBloqueadas, setPestanasBloqueadas] = useState(null);
   const [descargando, setDescargando] = useState('');
   const [progresoDescarga, setProgresoDescarga] = useState(null);
   const [finalizandoTarea, setFinalizandoTarea] = useState(null);
-  const cargandoListasRef = useRef(false);
-
-  const cargarListasInformes = useCallback(async ({ silencioso = false } = {}) => {
-    if (cargandoListasRef.current) return;
-    cargandoListasRef.current = true;
-    if (!silencioso) {
-      setCargandoTareas(true);
-      setError('');
-    }
-    try {
-      const [pendientes, definitivos] = await Promise.allSettled([
-        api.get('/documentos/informes/pendientes'),
-        api.get('/documentos/informes/definitivos'),
-      ]);
-      const errores = [];
-      if (pendientes.status === 'fulfilled') {
-        setTareasPendientes(pendientes.value.data);
-      } else {
-        errores.push(`pendientes: ${pendientes.reason?.response?.data?.mensaje || 'no se pudieron cargar'}`);
-      }
-      if (definitivos.status === 'fulfilled') {
-        setInformesDefinitivos(definitivos.value.data);
-      } else {
-        errores.push(`definitivos: ${definitivos.reason?.response?.data?.mensaje || 'no se pudieron cargar'}`);
-      }
-      if (!silencioso) setError(errores.length ? `Error al cargar informes ${errores.join('; ')}.` : '');
-    } catch {
-      if (!silencioso) setError('No se pudieron cargar las listas de informes.');
-    } finally {
-      cargandoListasRef.current = false;
-      if (!silencioso) setCargandoTareas(false);
-    }
-  }, []);
-
-  useEffect(() => { cargarListasInformes(); }, [cargarListasInformes]);
-
-  useEffect(() => {
-    const intervalo = window.setInterval(() => cargarListasInformes({ silencioso: true }), 5000);
-    return () => window.clearInterval(intervalo);
-  }, [cargarListasInformes]);
-
-  useEffect(() => {
-    const actualizarListas = () => cargarListasInformes({ silencioso: true });
-    window.addEventListener('aring:refresh-data', actualizarListas);
-    return () => window.removeEventListener('aring:refresh-data', actualizarListas);
-  }, [cargarListasInformes]);
-
   const sugerenciasFiltro = (campo) => [...new Set(informesDefinitivos
     .map((informe) => informe[campo])
     .filter((valor) => typeof valor === 'string' && valor.trim()))];
@@ -239,16 +200,15 @@ export default function Documentos() {
     setError('');
     try {
       await api.post(`/documentos/tareas/${tarea.id}/revision/finalizar`);
-      await cargarListasInformes({ silencioso: true });
+      invalidarConsultas('documentos', 'dashboard');
     } catch (e) {
       setError(mensajeError(e));
-      await cargarListasInformes({ silencioso: true });
+      invalidarConsultas('documentos');
     } finally {
       setFinalizandoTarea(null);
     }
   };
 
-  const rutaRevision = location.pathname.match(/\/documentos\/(\d+)\/(valorizacion|informe|word|vista)$/);
   if (rutaRevision) return rutaRevision[2] === 'valorizacion'
     ? <RevisionValorizacion tareaId={rutaRevision[1]} />
     : <RevisionWord tareaId={rutaRevision[1]} modo={rutaRevision[2]} />;
@@ -258,7 +218,8 @@ export default function Documentos() {
       <h1 className="titulo-pagina">Documentos</h1>
       <p className="subtitulo-pagina">Busca tareas finalizadas, revisa su valorización y aprueba el informe.</p>
 
-      {error && <div className="error-banner">{error}</div>}
+      {(error || (consultaDocumentos.error ? mensajeError(consultaDocumentos.error) : ''))
+        && <div className="error-banner">{error || mensajeError(consultaDocumentos.error)}</div>}
       {pestanasBloqueadas && <div className="error-banner" role="alert">
         El navegador bloqueó la pestaña. Permite ventanas emergentes para este sitio o
         <a href={pestanasBloqueadas.ruta} target="_blank" rel="noreferrer"> abre {pestanasBloqueadas.vista === 'valorizacion' ? 'la valorización' : pestanasBloqueadas.vista === 'vista' ? 'la vista del informe' : 'el Informe'}</a>.
@@ -298,7 +259,7 @@ export default function Documentos() {
           </div>
           <strong className="contador-informes">{tareasPendientes.length} pendientes</strong>
         </div>
-        {cargandoTareas ? <p className="descripcion">Cargando tareas finalizadas…</p> : tareasPendientes.length ? (
+        {consultaDocumentos.isLoading ? <p className="descripcion">Cargando tareas finalizadas…</p> : tareasPendientes.length ? (
           <div className="tabla-informes-contenedor">
             <table className="tabla-informes">
               <thead><tr>

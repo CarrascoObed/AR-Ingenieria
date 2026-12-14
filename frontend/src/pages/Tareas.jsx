@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pencil, Plus, Trash2, Wrench } from 'lucide-react';
 import { api, mensajeError } from '../api/client';
+import { invalidarConsultas, useCachedQuery } from '../api/queryCache';
 import {
   Cargando,
   ChipEstado,
@@ -28,12 +29,24 @@ function normalizar(texto) {
 }
 
 export default function Tareas() {
-  const [tareas, setTareas] = useState([]);
-  const [tecnicos, setTecnicos] = useState([]);
-  const [clientes, setClientes] = useState([]);
+  const consultaTareas = useCachedQuery('tareas', async () => {
+    const res = await api.get('/tareas');
+    return res.data.filter((tarea) => tarea.estado === 'No iniciada' || tarea.estado === 'En proceso');
+  });
+  const consultaTecnicos = useCachedQuery('tecnicos', async () => {
+    const res = await api.get('/tecnicos');
+    return res.data;
+  });
+  const consultaClientes = useCachedQuery('clientes', async () => {
+    const res = await api.get('/clientes');
+    return res.data;
+  });
+  const tareas = consultaTareas.data || [];
+  const tecnicos = consultaTecnicos.data || [];
+  const clientes = consultaClientes.data || [];
+  const cargando = consultaTareas.isLoading || consultaTecnicos.isLoading;
   const [clienteId, setClienteId] = useState('');
   const [sugerenciasAbiertas, setSugerenciasAbiertas] = useState(false);
-  const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
 
@@ -47,52 +60,6 @@ export default function Tareas() {
 
   const [eliminando, setEliminando] = useState(null);
   const [confirmarAbierto, setConfirmarAbierto] = useState(false);
-
-  const tareasActivas = (lista) => lista.filter(
-    (tarea) => tarea.estado === 'No iniciada' || tarea.estado === 'En proceso',
-  );
-
-  const cargar = async (silencioso = false) => {
-    if (silencioso) {
-      try {
-        const res = await api.get('/tareas');
-        setTareas(tareasActivas(res.data));
-      } catch {
-        // Si falla una actualización en segundo plano, conserva los datos visibles.
-      }
-      return;
-    }
-    setCargando(true);
-    setError('');
-    try {
-      const [resTareas, resTecnicos] = await Promise.all([
-        api.get('/tareas'),
-        api.get('/tecnicos'),
-      ]);
-      setTareas(tareasActivas(resTareas.data));
-      setTecnicos(resTecnicos.data);
-    } catch (err) {
-      setError(mensajeError(err));
-    } finally {
-      setCargando(false);
-    }
-    // Los clientes alimentan las sugerencias del formulario de creación;
-    // si no se pueden cargar, la creación manual sigue funcionando igual.
-    api
-      .get('/clientes')
-      .then((res) => setClientes(res.data))
-      .catch(() => {});
-  };
-
-  useEffect(() => {
-    cargar();
-  }, []);
-
-  useEffect(() => {
-    const actualizarDesdeServidor = () => cargar(true);
-    window.addEventListener('aring:refresh-data', actualizarDesdeServidor);
-    return () => window.removeEventListener('aring:refresh-data', actualizarDesdeServidor);
-  }, []);
 
   const formCompleto =
     form.tipo === 'MANTENIMIENTO' &&
@@ -122,7 +89,7 @@ export default function Tareas() {
       });
       setCrearAbierto(false);
       setAviso(`Tarea ${res.data.codigo} creada correctamente.`);
-      cargar();
+      invalidarConsultas('tareas', 'dashboard', 'documentos');
       setTimeout(() => setAviso(''), 5000);
     } catch (err) {
       setError(mensajeError(err));
@@ -148,7 +115,7 @@ export default function Tareas() {
       });
       setEditando(null);
       setAviso(`Técnico de la tarea ${editando.codigo} actualizado.`);
-      cargar();
+      invalidarConsultas('tareas', 'dashboard', 'documentos');
       setTimeout(() => setAviso(''), 5000);
     } catch (err) {
       setError(mensajeError(err));
@@ -164,7 +131,7 @@ export default function Tareas() {
       setConfirmarAbierto(false);
       setEliminando(null);
       setAviso(`Tarea ${eliminando.codigo} eliminada.`);
-      cargar();
+      invalidarConsultas('tareas', 'dashboard', 'documentos');
       setTimeout(() => setAviso(''), 5000);
     } catch (err) {
       setError(mensajeError(err));
@@ -206,7 +173,8 @@ export default function Tareas() {
         Crea y administra las tareas asignadas a los técnicos.
       </p>
 
-      <ErrorBanner mensaje={error} />
+      <ErrorBanner mensaje={error || [consultaTareas.error, consultaTecnicos.error, consultaClientes.error]
+        .filter(Boolean).map(mensajeError).join(' ')} />
       <OkBanner mensaje={aviso} />
 
       <div

@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -11,6 +10,7 @@ import {
 } from 'recharts';
 import { BarChart3, Users } from 'lucide-react';
 import { api, mensajeError } from '../api/client';
+import { useCachedQuery } from '../api/queryCache';
 import { Avatar, Cargando, ErrorBanner, Vacio } from '../ui/Componentes';
 
 const COLORES = {
@@ -20,30 +20,17 @@ const COLORES = {
 };
 
 export default function Dashboard() {
-  const [stats, setStats] = useState(null);
-  const [tecnicos, setTecnicos] = useState([]);
-  const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    const cargar = async () => {
-      setCargando(true);
-      setError('');
-      try {
-        const [resStats, resTecnicos] = await Promise.all([
-          api.get('/dashboard/stats'),
-          api.get('/dashboard/tecnicos'),
-        ]);
-        setStats(resStats.data);
-        setTecnicos(resTecnicos.data);
-      } catch (err) {
-        setError(mensajeError(err));
-      } finally {
-        setCargando(false);
-      }
-    };
-    cargar();
-  }, []);
+  const consulta = useCachedQuery('dashboard', async () => {
+    const [resStats, resTecnicos] = await Promise.all([
+      api.get('/dashboard/stats'),
+      api.get('/dashboard/tecnicos'),
+    ]);
+    return { stats: resStats.data, tecnicos: resTecnicos.data };
+  });
+  const stats = consulta.data?.stats;
+  const tecnicos = consulta.data?.tecnicos || [];
+  const cargando = consulta.isLoading;
+  const error = consulta.error ? mensajeError(consulta.error) : '';
 
   if (cargando) return <Cargando mensaje="Cargando dashboard…" />;
 
